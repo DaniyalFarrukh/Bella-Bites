@@ -1,0 +1,218 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { SetupBanner } from "@/components/SetupBanner";
+import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { createClient } from "@/lib/supabase/client";
+import { getSupabaseEnv } from "@/lib/supabase/config";
+import { formatPKR } from "@/lib/domain/calculations";
+import { buildCsvContent, downloadCsvFile } from "@/lib/domain/workflows";
+import type { Ingredient, Order, Payment, RiderSettlement } from "@/types/database";
+
+export default function ReportsPage() {
+  const { isConfigured } = getSupabaseEnv();
+  const [tab, setTab] = useState<"sales" | "payments" | "inventory" | "riders">("sales");
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [payments, setPayments] = useState<Payment[]>([]);
+  const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+  const [settlements, setSettlements] = useState<RiderSettlement[]>([]);
+  const [loading, setLoading] = useState(isConfigured);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    if (!isConfigured) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const supabase = createClient();
+      const [oRes, pRes, iRes, sRes] = await Promise.all([
+        supabase.from("orders").select("*").order("created_at", { ascending: false }),
+        supabase.from("payments").select("*, orders(order_number)").order("paid_at", { ascending: false }),
+        supabase.from("ingredients").select("*").order("name"),
+        supabase.from("rider_settlements").select("*, riders(full_name)").order("created_at", { ascending: false }),
+      ]);
+      if (oRes.error) throw oRes.error;
+      setOrders((oRes.data || []) as Order[]);
+      setPayments((pRes.data || []) as Payment[]);
+      setIngredients((iRes.data || []) as Ingredient[]);
+      setSettlements((sRes.data || []) as RiderSettlement[]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load reports");
+    } finally {
+      setLoading(false);
+    }
+  }, [isConfigured]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Separate Sales Totals from Money Actually Verified/Received
+  const validOrders = orders.filter((o) => o.status !== "cancelled");
+  const grossSales = validOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  const totalDiscounts = validOrders.reduce((s, o) => s + Number(o.discount_amount || 0), 0);
+  const totalRefunds = validOrders.reduce((s, o) => s + Number(o.refunded_amount || 0), 0);
+
+  const verifiedCash = payments.filter((p) => p.payment_method === "cash" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const verifiedEP = payments.filter((p) => p.payment_method === "easypaisa" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const verifiedJC = payments.filter((p) => p.payment_method === "jazzcash" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const pendingTotal = payments.filter((p) => p.status === "pending_verification").reduce((s, p) => s + Number(p.amount), 0);
+  const totalVerifiedReceived = verifiedCash + verifiedEP + verifiedJC;
+
+  const exportCurrentTab = () => {
+    if (tab === "sales") {
+      downloadCsvFile(
+        "bella-bites-sales-report.csv",
+        buildCsvContent(
+          ["Order #", "Date", "Type", "Status", "Subtotal", "Discount", "Tax", "Delivery", "Total", "Verified Paid", "Balance Due"],
+          orders.map((o) => [o.order_number, o.created_at, o.order_type, o.status, o.subtotal, o.discount_amount, o.tax_amount, o.delivery_fee, o.total_amount, o.paid_amount, o.balance_due])
+        )
+      );
+    } else if (tab === "payments") {
+      downloadCsvFile(
+        "bella-bites-payments-report.csv",
+        buildCsvContent(
+          ["Date", "Order #", "Method", "Reference", "Amount", "Status"],
+          payments.map((p) => [p.paid_at, p.orders?.order_number || "", p.payment_method, p.transaction_reference || "", p.amount, p.status])
+        )
+      );
+    } else if (tab === "inventory") {
+      downloadCsvFile(
+        "bella-bites-inventory-report.csv",
+        buildCsvContent(
+          ["Ingredient", "Category", "Current Qty", "Unit", "Min Level", "Cost/Unit"],
+          ingredients.map((i) => [i.name, i.category, i.current_quantity, i.base_unit_code, i.minimum_stock_level, i.cost_per_base_unit])
+        )
+      );
+    } else {
+      downloadCsvFile(
+        "bella-bites-rider-report.csv",
+        buildCsvContent(
+          ["Settlement #", "Rider", "Date", "Orders", "Expected Cash", "Reported Cash", "Received Cash", "Difference", "Status"],
+          settlements.map((s) => [s.settlement_number, s.riders?.full_name || "", s.settlement_date, s.orders_count, s.expected_cash, s.reported_cash, s.received_cash, s.discrepancy_amount, s.status])
+        )
+      );
+    }
+  };
+
+  return (
+    <AppShell
+      title="Reports & Analytics"
+      subtitle="Generated strictly from live Supabase records — separates sales totals from verified money received"
+      actions={
+        <button
+          type="button"
+          onClick={exportCurrentTab}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white"
+        >
+          <Download className="h-3.5 w-3.5" /> Export {tab.toUpperCase()} CSV
+        </button>
+      }
+    >
+      {!isConfigured && <SetupBanner />}
+      {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        {(["sales", "payments", "inventory", "riders"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => setTab(t)}
+            className={`rounded-xl px-4 py-2 text-xs font-semibold capitalize ${
+              tab === t ? "bg-[#C9331A] text-white" : "border border-black/[0.08] bg-white text-[#181817]"
+            }`}
+          >
+            {t} Report
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <LoadingState />
+      ) : (
+        <div className="space-y-4">
+          {tab === "sales" && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+              <SummaryBox label="Total Sales (Non-Cancelled)" value={formatPKR(grossSales)} />
+              <SummaryBox label="Verified Money Received" value={formatPKR(totalVerifiedReceived)} accent="emerald" />
+              <SummaryBox label="Discounts Given" value={formatPKR(totalDiscounts)} />
+              <SummaryBox label="Refunds Issued" value={formatPKR(totalRefunds)} accent="rose" />
+            </div>
+          )}
+
+          {tab === "payments" && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+              <SummaryBox label="Verified Cash" value={formatPKR(verifiedCash)} accent="emerald" />
+              <SummaryBox label="Verified Easypaisa" value={formatPKR(verifiedEP)} accent="emerald" />
+              <SummaryBox label="Verified JazzCash" value={formatPKR(verifiedJC)} accent="emerald" />
+              <SummaryBox label="Pending Verification" value={formatPKR(pendingTotal)} accent="amber" />
+            </div>
+          )}
+
+          {tab === "inventory" && (
+            <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-black/[0.08] bg-[#F7F7F5]">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Ingredient</th>
+                    <th className="px-4 py-3 font-semibold">Category</th>
+                    <th className="px-4 py-3 text-right font-semibold">Current Stock</th>
+                    <th className="px-4 py-3 text-right font-semibold">Min Level</th>
+                    <th className="px-4 py-3 text-right font-semibold">Est. Value</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-black/[0.05]">
+                  {ingredients.map((i) => (
+                    <tr key={i.id}>
+                      <td className="px-4 py-2.5 font-semibold">{i.name}</td>
+                      <td className="px-4 py-2.5 text-[#84817B]">{i.category}</td>
+                      <td className="px-4 py-2.5 text-right">{Number(i.current_quantity)} {i.base_unit_code}</td>
+                      <td className="px-4 py-2.5 text-right">{Number(i.minimum_stock_level)} {i.base_unit_code}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold">{formatPKR(Number(i.current_quantity) * Number(i.cost_per_base_unit))}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {tab === "riders" && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <SummaryBox label="Expected COD Cash" value={formatPKR(settlements.reduce((s, x) => s + Number(x.expected_cash), 0))} />
+              <SummaryBox label="Received by Restaurant" value={formatPKR(settlements.reduce((s, x) => s + Number(x.received_cash), 0))} accent="emerald" />
+              <SummaryBox label="Discrepancies / Pending" value={formatPKR(settlements.reduce((s, x) => s + Number(x.discrepancy_amount), 0))} accent="rose" />
+            </div>
+          )}
+        </div>
+      )}
+    </AppShell>
+  );
+}
+
+function SummaryBox({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: string;
+  accent?: "emerald" | "amber" | "rose";
+}) {
+  const color =
+    accent === "emerald"
+      ? "text-emerald-800"
+      : accent === "amber"
+      ? "text-amber-800"
+      : accent === "rose"
+      ? "text-rose-800"
+      : "text-[#181817]";
+  return (
+    <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
+      <div className="text-xs font-semibold text-[#84817B]">{label}</div>
+      <div className={`mt-2 text-2xl font-semibold ${color}`}>{value}</div>
+    </div>
+  );
+}

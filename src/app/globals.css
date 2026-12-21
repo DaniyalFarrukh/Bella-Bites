@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  /* Neutral ramp — quiet warm graphite paper */
+  --bb-canvas: #f7f7f5;
+  --bb-surface: #ffffff;
+  --bb-subtle: #f1f0ec;
+  --bb-border: rgba(24, 24, 23, 0.08);
+  --bb-border-strong: rgba(24, 24, 23, 0.14);
+
+  /* Three text roles */
+  --bb-ink: #181817;
+  --bb-ink-secondary: #595753;
+  --bb-ink-muted: #84817b;
+
+  /* Single brand accent drawn from Bella Bite flame logo */
+  --bb-accent: #c9331a;
+  --bb-accent-hover: #ae2912;
+  --bb-accent-soft: #fdf2f0;
+  --bb-accent-border: rgba(201, 51, 26, 0.18);
+}
+
+@theme inline {
+  --color-background: var(--bb-canvas);
+  --color-foreground: var(--bb-ink);
+  --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background: var(--bb-canvas);
+  color: var(--bb-ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Quiet scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(24, 24, 23, 0.14);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(24, 24, 23, 0.24);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

@@ -1,0 +1,294 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { CalendarClock, Plus } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { SetupBanner } from "@/components/SetupBanner";
+import { StatusBadge } from "@/components/StatusBadge";
+import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { createClient } from "@/lib/supabase/client";
+import { getSupabaseEnv } from "@/lib/supabase/config";
+import { hasOverlappingReservation } from "@/lib/domain/workflows";
+import type { Reservation, ReservationStatus, RestaurantTable } from "@/types/database";
+
+export default function ReservationsPage() {
+  const { isConfigured } = getSupabaseEnv();
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [loading, setLoading] = useState(isConfigured);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const [customerName, setCustomerName] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [reservationDate, setReservationDate] = useState("");
+  const [startTime, setStartTime] = useState("19:30");
+
+  useEffect(() => {
+    setReservationDate(new Date().toISOString().slice(0, 10));
+  }, []);
+  const [durationMinutes, setDurationMinutes] = useState(90);
+  const [guestsCount, setGuestsCount] = useState(4);
+  const [tableId, setTableId] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const loadData = useCallback(async () => {
+    if (!isConfigured) {
+      setLoading(false);
+      return;
+    }
+    try {
+      setError(null);
+      const supabase = createClient();
+      const [rRes, tRes] = await Promise.all([
+        supabase
+          .from("reservations")
+          .select("*, restaurant_tables(table_number, section, capacity)")
+          .order("starts_at", { ascending: true }),
+        supabase.from("restaurant_tables").select("*").eq("is_active", true).order("table_number"),
+      ]);
+      if (rRes.error) throw rRes.error;
+      setReservations((rRes.data || []) as Reservation[]);
+      setTables((tRes.data || []) as RestaurantTable[]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load reservations");
+    } finally {
+      setLoading(false);
+    }
+  }, [isConfigured]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    const startsAt = new Date(`${reservationDate}T${startTime}:00+05:00`);
+    const endsAt = new Date(startsAt.getTime() + durationMinutes * 60000);
+
+    // Client-side overlap guard (DB trigger also enforces strictly!)
+    const conflict = hasOverlappingReservation(
+      { tableId, startsAt, endsAt },
+      reservations.map((r) => ({
+        id: r.id,
+        tableId: r.table_id,
+        startsAt: r.starts_at,
+        endsAt: r.ends_at,
+        status: r.status,
+      }))
+    );
+    if (conflict) {
+      setError("Overlapping reservation detected! That table already has a confirmed booking during this time window.");
+      return;
+    }
+
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const code = `RES-${Math.floor(200 + Math.random() * 799)}`;
+      const { error: err } = await supabase.from("reservations").insert({
+        reservation_code: code,
+        table_id: tableId,
+        customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim(),
+        reservation_date: reservationDate,
+        start_time: startTime,
+        duration_minutes: durationMinutes,
+        starts_at: startsAt.toISOString(),
+        ends_at: endsAt.toISOString(),
+        guests_count: guestsCount,
+        status: "confirmed",
+        notes: notes.trim() || null,
+        created_by: user?.id || null,
+      });
+      if (err) throw err;
+
+      await supabase.from("restaurant_tables").update({ status: "reserved" }).eq("id", tableId);
+      setCreateOpen(false);
+      setCustomerName("");
+      setCustomerPhone("");
+      setNotes("");
+      setNotice(`Reservation ${code} confirmed.`);
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save reservation");
+    }
+  };
+
+  const updateStatus = async (res: Reservation, status: ReservationStatus) => {
+    try {
+      const supabase = createClient();
+      const { error: err } = await supabase.from("reservations").update({ status }).eq("id", res.id);
+      if (err) throw err;
+      if (status === "seated") {
+        await supabase.from("restaurant_tables").update({ status: "occupied" }).eq("id", res.table_id);
+      } else if (status === "cancelled" || status === "no_show") {
+        await supabase.from("restaurant_tables").update({ status: "available" }).eq("id", res.table_id);
+      }
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update reservation");
+    }
+  };
+
+  return (
+    <AppShell
+      title="Table Reservations"
+      subtitle="Manage bookings with automatic overlap protection"
+      actions={
+        <button
+          type="button"
+          onClick={() => setCreateOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white"
+        >
+          <Plus className="h-4 w-4" /> New Reservation
+        </button>
+      }
+    >
+      {!isConfigured && <SetupBanner />}
+      {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+      {notice && (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+          {notice}
+        </div>
+      )}
+
+      {loading ? (
+        <LoadingState />
+      ) : reservations.length === 0 ? (
+        <EmptyState
+          title="No reservations scheduled"
+          description="Book a table and Bella Bite will prevent overlapping confirmed bookings automatically."
+        />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Code</th>
+                  <th className="px-4 py-3 font-semibold">Guest</th>
+                  <th className="px-4 py-3 font-semibold">Table</th>
+                  <th className="px-4 py-3 font-semibold">Date &amp; Time</th>
+                  <th className="px-4 py-3 font-semibold">Guests</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-black/[0.05]">
+                {reservations.map((r) => (
+                  <tr key={r.id} className="hover:bg-[#F7F7F5]/50">
+                    <td className="px-4 py-3 font-semibold text-[#C9331A]">{r.reservation_code}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-[#181817]">{r.customer_name}</div>
+                      <div className="text-[11px] text-[#84817B]">{r.customer_phone}</div>
+                    </td>
+                    <td className="px-4 py-3 font-semibold">
+                      {r.restaurant_tables?.table_number || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <CalendarClock className="h-3.5 w-3.5 text-[#181817]" />
+                        {r.reservation_date} at {r.start_time.slice(0, 5)}
+                      </div>
+                      <div className="text-[11px] text-[#84817B]">{r.duration_minutes} min</div>
+                    </td>
+                    <td className="px-4 py-3">{r.guests_count}</td>
+                    <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex gap-1.5">
+                        {r.status === "confirmed" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => updateStatus(r, "seated")}
+                              className="rounded-lg bg-[#C9331A] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            >
+                              Seat
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => updateStatus(r, "cancelled")}
+                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-[11px] font-semibold text-rose-700"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={createOpen}
+        title="New Table Reservation"
+        subtitle="Overlapping confirmed reservations for the same table are blocked."
+        onClose={() => setCreateOpen(false)}
+      >
+        <form onSubmit={handleCreate} className="space-y-3 text-xs">
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block font-semibold">Guest Name *</label>
+              <input required value={customerName} onChange={(e) => setCustomerName(e.target.value)} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Phone *</label>
+              <input required value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="+92 3xx..." className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-2">
+            <div>
+              <label className="mb-1 block font-semibold">Date *</label>
+              <input type="date" required value={reservationDate} onChange={(e) => setReservationDate(e.target.value)} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Start Time *</label>
+              <input type="time" required value={startTime} onChange={(e) => setStartTime(e.target.value)} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Duration (min)</label>
+              <input type="number" min="15" max="480" value={durationMinutes} onChange={(e) => setDurationMinutes(Number(e.target.value))} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <label className="mb-1 block font-semibold">Table *</label>
+              <select required value={tableId} onChange={(e) => setTableId(e.target.value)} className="w-full rounded-xl border border-black/[0.08] px-3 py-2">
+                <option value="">Select table...</option>
+                {tables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.table_number} — {t.section} ({t.capacity} seats)
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Guests</label>
+              <input type="number" min="1" value={guestsCount} onChange={(e) => setGuestsCount(Number(e.target.value))} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold">Notes</label>
+            <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="High chair, birthday setup..." className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setCreateOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
+            <button type="submit" className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white">Confirm Reservation</button>
+          </div>
+        </form>
+      </Modal>
+    </AppShell>
+  );
+}

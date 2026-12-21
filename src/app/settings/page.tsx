@@ -1,0 +1,161 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { Save, ShieldCheck } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { SetupBanner } from "@/components/SetupBanner";
+import { ErrorBanner } from "@/components/ui/DataTableStates";
+import { createClient } from "@/lib/supabase/client";
+import { getSupabaseEnv } from "@/lib/supabase/config";
+import type { RestaurantSettings } from "@/types/database";
+
+export default function SettingsPage() {
+  const { isConfigured } = getSupabaseEnv();
+  const [form, setForm] = useState<Partial<RestaurantSettings>>({
+    restaurant_name: "Bella Bite",
+    tagline: "Enjoy our deliciously diverse menu",
+    phone: "+92-329-8698197 / 0997-441152",
+    address: "Mall of Mansehra, Near Shell Pump, Pakhwal Chowk",
+    tax_rate_percent: 16,
+    tax_label: "GST",
+    default_delivery_fee: 150,
+    receipt_footer: "Thank you for dining with Bella Bite Mansehra",
+    easypaisa_account_title: "Bella Bite Restaurant",
+    easypaisa_account_number: "0329-8698197",
+    jazzcash_account_title: "Bella Bite Restaurant",
+    jazzcash_account_number: "0329-8698197",
+    allow_negative_stock: false,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const loadSettings = useCallback(async () => {
+    if (!isConfigured) return;
+    const supabase = createClient();
+    const { data } = await supabase.from("restaurant_settings").select("*").eq("id", 1).maybeSingle();
+    if (data) setForm(data as RestaurantSettings);
+  }, [isConfigured]);
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isConfigured) {
+      setError("Connect Supabase first to save settings.");
+      return;
+    }
+    try {
+      setError(null);
+      setNotice(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("restaurant_settings")
+        .update({
+          restaurant_name: form.restaurant_name,
+          tagline: form.tagline,
+          phone: form.phone,
+          address: form.address,
+          tax_rate_percent: Number(form.tax_rate_percent || 0),
+          tax_label: form.tax_label,
+          default_delivery_fee: Number(form.default_delivery_fee || 0),
+          receipt_footer: form.receipt_footer,
+          easypaisa_account_title: form.easypaisa_account_title,
+          easypaisa_account_number: form.easypaisa_account_number,
+          jazzcash_account_title: form.jazzcash_account_title,
+          jazzcash_account_number: form.jazzcash_account_number,
+          allow_negative_stock: Boolean(form.allow_negative_stock),
+        })
+        .eq("id", 1);
+      if (err) throw err;
+      setNotice("Bella Bite settings updated.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to save settings (Admin role required)");
+    }
+  };
+
+  return (
+    <AppShell
+      title="Settings & Payment Configuration"
+      subtitle="Restaurant branding, configurable GST tax, delivery charges, and Easypaisa/JazzCash account labels"
+    >
+      {!isConfigured && <SetupBanner />}
+      {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+      {notice && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">{notice}</div>}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <form onSubmit={handleSave} className="space-y-4 rounded-2xl border border-black/[0.08] bg-white p-6 text-xs lg:col-span-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">Restaurant Name</label>
+              <input value={form.restaurant_name || ""} onChange={(e) => setForm({ ...form, restaurant_name: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Phone</label>
+              <input value={form.phone || ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold">Address</label>
+            <input value={form.address || ""} onChange={(e) => setForm({ ...form, address: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="mb-1 block font-semibold">Tax Label</label>
+              <input value={form.tax_label || "GST"} onChange={(e) => setForm({ ...form, tax_label: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Tax Rate (%)</label>
+              <input type="number" step="0.01" min="0" max="100" value={form.tax_rate_percent ?? 16} onChange={(e) => setForm({ ...form, tax_rate_percent: Number(e.target.value) })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">Default Delivery Fee (PKR)</label>
+              <input type="number" min="0" value={form.default_delivery_fee ?? 150} onChange={(e) => setForm({ ...form, default_delivery_fee: Number(e.target.value) })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-semibold">Easypaisa Account #</label>
+              <input value={form.easypaisa_account_number || ""} onChange={(e) => setForm({ ...form, easypaisa_account_number: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold">JazzCash Account #</label>
+              <input value={form.jazzcash_account_number || ""} onChange={(e) => setForm({ ...form, jazzcash_account_number: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold">Receipt Footer</label>
+            <input value={form.receipt_footer || ""} onChange={(e) => setForm({ ...form, receipt_footer: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+          </div>
+          <label className="flex items-center gap-2 font-semibold">
+            <input
+              type="checkbox"
+              checked={Boolean(form.allow_negative_stock)}
+              onChange={(e) => setForm({ ...form, allow_negative_stock: e.target.checked })}
+            />
+            Allow negative stock deduction (not recommended — keep unchecked to block shortages)
+          </label>
+          <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-[#C9331A] px-5 py-2.5 text-sm font-semibold text-white">
+            <Save className="h-4 w-4" /> Save Settings
+          </button>
+        </form>
+
+        <div className="space-y-4 rounded-2xl border border-black/[0.08] bg-white p-5 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-[#181817]">
+            <ShieldCheck className="h-4 w-4 text-[#181817]" />
+            Payment Verification Status
+          </div>
+          <p className="text-[#595753]">
+            <strong>Mode:</strong> Manual Verification Active. Official Easypaisa and JazzCash APIs are not connected.
+          </p>
+          <p className="text-[#595753]">
+            When official merchant credentials become available, implement the adapter interface in{" "}
+            <code className="rounded bg-[#F7F7F5] px-1 py-0.5 font-mono text-[11px]">src/lib/payments/gateway.ts</code>{" "}
+            and add server-side environment variables documented in <code className="font-mono">.env.example</code>.
+          </p>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
