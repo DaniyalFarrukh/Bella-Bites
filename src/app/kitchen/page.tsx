@@ -14,7 +14,6 @@ type KitchenOrder = Order & { order_items?: OrderItem[] };
 
 // Reuses the app's existing late rule from Orders (mins >= 35)
 const LATE_MINUTES_THRESHOLD = 35;
-const DISMISSED_READY_KEY = "bb_kitchen_dismissed_ready_v1";
 
 function getOrderTitle(order: KitchenOrder): string {
   if (order.order_type === "dine_in") {
@@ -57,36 +56,60 @@ export default function KitchenPage() {
   const [dismissedReadyIds, setDismissedReadyIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(DISMISSED_READY_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setDismissedReadyIds(parsed);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, []);
-
-  const persistDismissed = (ids: string[]) => {
-    setDismissedReadyIds(ids);
-    try {
-      window.localStorage.setItem(DISMISSED_READY_KEY, JSON.stringify(ids));
-    } catch {
-      // ignore storage errors
-    }
-  };
-
-  const dismissReadyOrder = (order: KitchenOrder) => {
+  const dismissReadyOrder = async (order: KitchenOrder) => {
     if (dismissedReadyIds.includes(order.id)) return;
-    persistDismissed([...dismissedReadyIds, order.id]);
-    setNotice(`Cleared #${order.order_number} from Kitchen board (still tracked in Orders).`);
+    // Optimistically hide immediately
+    setDismissedReadyIds((prev) => [...prev, order.id]);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const { error: err } = await supabase.from("order_status_history").insert({
+        order_id: order.id,
+        field_changed: "kitchen_board",
+        old_value: "visible",
+        new_value: "cleared",
+        notes: "Cleared from Kitchen Ready column",
+        changed_by: user?.id || null,
+      });
+      if (err) throw err;
+      setNotice(`Cleared #${order.order_number} from Kitchen board on all devices.`);
+    } catch (e) {
+      // Roll back if Supabase insert failed
+      setDismissedReadyIds((prev) => prev.filter((id) => id !== order.id));
+      setError(e instanceof Error ? e.message : "Could not clear order from board.");
+    }
   };
 
-  const restoreAllDismissed = () => {
-    persistDismissed([]);
-    setNotice("Restored cleared orders to the Ready column.");
+  const restoreAllDismissed = async () => {
+    const toRestore = [...dismissedReadyIds];
+    if (toRestore.length === 0) return;
+    setDismissedReadyIds([]);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const rows = toRestore.map((orderId) => ({
+        order_id: orderId,
+        field_changed: "kitchen_board",
+        old_value: "cleared",
+        new_value: "visible",
+        notes: "Restored to Kitchen Ready column",
+        changed_by: user?.id || null,
+      }));
+      const { error: err } = await supabase.from("order_status_history").insert(rows);
+      if (err) throw err;
+      setNotice("Restored cleared orders on all devices.");
+    } catch (e) {
+      setDismissedReadyIds(toRestore);
+      setError(e instanceof Error ? e.message : "Could not restore cleared orders.");
+    }
   };
 
   useEffect(() => {
@@ -103,13 +126,36 @@ export default function KitchenPage() {
     try {
       setError(null);
       const supabase = createClient();
-      const { data, error: err } = await supabase
-        .from("orders")
-        .select("*, restaurant_tables(table_number, section), order_items(*, order_item_addons(*))")
-        .not("status", "in", "(completed,cancelled)")
-        .order("created_at", { ascending: true });
-      if (err) throw err;
-      setOrders((data || []) as KitchenOrder[]);
+      const [oRes, hRes] = await Promise.all([
+        supabase
+          .from("orders")
+          .select("*, restaurant_tables(table_number, section), order_items(*, order_item_addons(*))")
+          .not("status", "in", "(completed,cancelled)")
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("order_status_history")
+          .select("order_id, new_value, created_at")
+          .eq("field_changed", "kitchen_board")
+          .order("created_at", { ascending: false })
+          .limit(500),
+      ]);
+      if (oRes.error) throw oRes.error;
+      setOrders((oRes.data || []) as KitchenOrder[]);
+
+      if (!hRes.error && hRes.data) {
+        // Take the latest kitchen_board event per order_id (sorted newest first)
+        const latestByOrder = new Map<string, string>();
+        for (const row of hRes.data as Array<{ order_id: string; new_value: string }>) {
+          if (!latestByOrder.has(row.order_id)) {
+            latestByOrder.set(row.order_id, row.new_value);
+          }
+        }
+        const clearedIds: string[] = [];
+        latestByOrder.forEach((val, orderId) => {
+          if (val === "cleared") clearedIds.push(orderId);
+        });
+        setDismissedReadyIds(clearedIds);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load kitchen board. Try refreshing.");
     } finally {
@@ -122,9 +168,9 @@ export default function KitchenPage() {
   }, [loadBoard]);
 
   const rtState = useRealtimeRefresh(
-    ["orders", "order_items", "kitchen_preparation_events"],
+    ["orders", "order_items", "kitchen_preparation_events", "order_status_history"],
     loadBoard,
-    { enabled: isConfigured, fallbackIntervalMs: 15000 }
+    { enabled: isConfigured, fallbackIntervalMs: 10000 }
   );
 
   const startPreparing = async (order: KitchenOrder) => {
