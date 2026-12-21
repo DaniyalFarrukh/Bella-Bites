@@ -135,11 +135,42 @@ export default function ReportsPage() {
       ) : (
         <div className="space-y-4">
           {tab === "sales" && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-              <SummaryBox label="Total Sales (Non-Cancelled)" value={formatPKR(grossSales)} />
-              <SummaryBox label="Verified Money Received" value={formatPKR(totalVerifiedReceived)} accent="emerald" />
-              <SummaryBox label="Discounts Given" value={formatPKR(totalDiscounts)} />
-              <SummaryBox label="Refunds Issued" value={formatPKR(totalRefunds)} accent="rose" />
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                <SummaryBox label="Total Sales (Non-Cancelled)" value={formatPKR(grossSales)} />
+                <SummaryBox label="Verified Money Received" value={formatPKR(totalVerifiedReceived)} accent="emerald" />
+                <SummaryBox label="Discounts Given" value={formatPKR(totalDiscounts)} />
+                <SummaryBox label="Refunds Issued" value={formatPKR(totalRefunds)} accent="rose" />
+              </div>
+
+              <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
+                <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                  Sales by order type
+                </h2>
+                <div className="divide-y divide-black/[0.06] text-[13px]">
+                  {([
+                    { key: "dine_in", label: "Dine-in" },
+                    { key: "takeaway", label: "Takeaway" },
+                    { key: "delivery", label: "Delivery" },
+                  ] as const).map((t) => {
+                    const group = validOrders.filter((o) => o.order_type === t.key);
+                    const total = group.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+                    return (
+                      <div key={t.key} className="flex items-center justify-between py-2.5">
+                        <div>
+                          <span className="font-medium text-[#181817]">{t.label}</span>
+                          <span className="ml-2 text-xs text-[#84817B]">
+                            {group.length} order{group.length === 1 ? "" : "s"}
+                          </span>
+                        </div>
+                        <span className="font-semibold tabular-nums text-[#181817]">
+                          {formatPKR(total)}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
 

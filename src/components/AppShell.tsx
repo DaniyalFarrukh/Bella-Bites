@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { BellaLogo } from "./BellaLogo";
+import { OfflineSyncBar } from "./OfflineSyncBar";
 import { QuickJumpModal } from "./QuickJumpModal";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
@@ -408,6 +409,7 @@ export function AppShell({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <OfflineSyncBar />
             <button
               type="button"
               onClick={() => setJumpOpen(true)}

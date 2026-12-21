@@ -98,8 +98,8 @@ export default function TablesPage() {
 
   return (
     <AppShell
-      title="Dine-in Table Floor View"
-      subtitle="Seat guests, launch dine-in orders, and manage table cleaning cycles"
+      title="Tables"
+      subtitle={`Available tables ${tables.filter((t) => t.status === "available").length} / ${tables.length}`}
       actions={
         <div className="flex items-center gap-2">
           <button

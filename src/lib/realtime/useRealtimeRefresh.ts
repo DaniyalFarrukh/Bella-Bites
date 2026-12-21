@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { SYNC_COMPLETE_EVENT } from "@/lib/offline/syncQueue";
 
 export type RealtimeState = "connecting" | "live" | "fallback" | "offline";
 
@@ -50,11 +51,17 @@ export function useRealtimeRefresh(
       }
     });
 
+    const handleOfflineSynced = () => {
+      onRefresh();
+    };
+    window.addEventListener(SYNC_COMPLETE_EVENT, handleOfflineSynced);
+
     const timer = window.setInterval(() => {
       onRefresh();
     }, fallbackMs);
 
     return () => {
+      window.removeEventListener(SYNC_COMPLETE_EVENT, handleOfflineSynced);
       window.clearInterval(timer);
       supabase.removeChannel(channel);
     };

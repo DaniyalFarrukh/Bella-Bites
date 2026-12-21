@@ -135,6 +135,7 @@ export default function OrdersPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>("active");
+  const [lateOnly, setLateOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [showFinished, setShowFinished] = useState(false);
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
@@ -147,6 +148,10 @@ export default function OrdersPage() {
 
   useEffect(() => {
     setNowMs(Date.now());
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("filter") === "late") {
+      setLateOnly(true);
+    }
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, []);
@@ -240,6 +245,11 @@ export default function OrdersPage() {
   const tabOrders = orders
     .filter((o) => {
       if (!matchesSearch(o)) return false;
+      if (lateOnly) {
+        if (isFinishedAndPaid(o) || !nowMs) return false;
+        const mins = Math.floor((nowMs - new Date(o.created_at).getTime()) / 60000);
+        return mins >= 35;
+      }
       if (activeTab === "active") return !isFinishedAndPaid(o);
       if (activeTab === "all") return true;
       return o.order_type === activeTab;
@@ -540,12 +550,15 @@ export default function OrdersPage() {
             { key: "takeaway", label: "Takeaway", count: takeawayCount, dot: CATEGORY_META.takeaway.dot },
             { key: "delivery", label: "Delivery", count: deliveryCount, dot: CATEGORY_META.delivery.dot },
           ] as const).map((tab) => {
-            const active = activeTab === tab.key;
+            const active = !lateOnly && activeTab === tab.key;
             return (
               <button
                 key={tab.key}
                 type="button"
-                onClick={() => setActiveTab(tab.key)}
+                onClick={() => {
+                  setLateOnly(false);
+                  setActiveTab(tab.key);
+                }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors ${
                   active
                     ? "bg-[#181817] text-white"
@@ -568,6 +581,15 @@ export default function OrdersPage() {
               </button>
             );
           })}
+          {lateOnly && (
+            <button
+              type="button"
+              onClick={() => setLateOnly(false)}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-rose-100 px-2.5 text-[12px] font-medium text-rose-800 hover:bg-rose-200/80"
+            >
+              Late only ×
+            </button>
+          )}
         </div>
 
         <input

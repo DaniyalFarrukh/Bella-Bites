@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ChefHat, CheckCircle2, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
+import { ChefHat, CheckCircle2, ChevronDown, ChevronUp, RefreshCw, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
@@ -14,6 +14,7 @@ type KitchenOrder = Order & { order_items?: OrderItem[] };
 
 // Reuses the app's existing late rule from Orders (mins >= 35)
 const LATE_MINUTES_THRESHOLD = 35;
+const DISMISSED_READY_KEY = "bb_kitchen_dismissed_ready_v1";
 
 function getOrderTitle(order: KitchenOrder): string {
   if (order.order_type === "dine_in") {
@@ -53,7 +54,40 @@ export default function KitchenPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedReadyIds, setExpandedReadyIds] = useState<Record<string, boolean>>({});
+  const [dismissedReadyIds, setDismissedReadyIds] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number | null>(null);
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(DISMISSED_READY_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setDismissedReadyIds(parsed);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const persistDismissed = (ids: string[]) => {
+    setDismissedReadyIds(ids);
+    try {
+      window.localStorage.setItem(DISMISSED_READY_KEY, JSON.stringify(ids));
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  const dismissReadyOrder = (order: KitchenOrder) => {
+    if (dismissedReadyIds.includes(order.id)) return;
+    persistDismissed([...dismissedReadyIds, order.id]);
+    setNotice(`Cleared #${order.order_number} from Kitchen board (still tracked in Orders).`);
+  };
+
+  const restoreAllDismissed = () => {
+    persistDismissed([]);
+    setNotice("Restored cleared orders to the Ready column.");
+  };
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -150,7 +184,9 @@ export default function KitchenPage() {
 
   const newOrders = orders.filter((o) => ["pending", "new"].includes(o.kitchen_status));
   const preparingOrders = orders.filter((o) => o.kitchen_status === "preparing");
-  const readyOrders = orders.filter((o) => o.kitchen_status === "ready");
+  const allReadyOrders = orders.filter((o) => o.kitchen_status === "ready");
+  const readyOrders = allReadyOrders.filter((o) => !dismissedReadyIds.includes(o.id));
+  const clearedReadyCount = allReadyOrders.length - readyOrders.length;
 
   const columns = [
     { key: "new" as const, title: "New", items: newOrders },
@@ -350,7 +386,17 @@ export default function KitchenPage() {
                             </button>
 
                             {isReadyExpanded && (
-                              <div className="px-4 pb-4">{renderOrderItems(order)}</div>
+                              <div className="px-4 pb-4">
+                                {renderOrderItems(order)}
+                                <button
+                                  type="button"
+                                  onClick={() => dismissReadyOrder(order)}
+                                  className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-medium text-[#181817] transition-colors hover:bg-[#ECEBE7]"
+                                >
+                                  <X className="h-4 w-4 text-[#595753]" strokeWidth={1.75} />
+                                  Remove from board
+                                </button>
+                              </div>
                             )}
                           </div>
                         );
@@ -417,6 +463,15 @@ export default function KitchenPage() {
                       );
                     })}
                   </div>
+                )}
+                {col.key === "ready" && clearedReadyCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={restoreAllDismissed}
+                    className="mt-3 flex h-9 w-full items-center justify-center rounded-lg border border-dashed border-black/[0.15] text-[12px] font-medium text-[#595753] transition-colors hover:bg-white hover:text-[#181817]"
+                  >
+                    Show {clearedReadyCount} cleared order{clearedReadyCount === 1 ? "" : "s"}
+                  </button>
                 )}
               </section>
             );

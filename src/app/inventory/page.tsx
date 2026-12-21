@@ -167,6 +167,10 @@ export default function InventoryPage() {
   }, [isConfigured]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("filter") === "low") {
+      setFilterLow(true);
+    }
     loadData();
   }, [loadData]);
 

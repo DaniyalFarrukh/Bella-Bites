@@ -9,6 +9,12 @@ import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableState
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { calculateOrderTotals, formatPKR } from "@/lib/domain/calculations";
+import {
+  enqueueOfflineOrder,
+  isNetworkError,
+  readCatalogCache,
+  saveCatalogCache,
+} from "@/lib/offline/syncQueue";
 import type {
   Addon,
   MenuCategory,
@@ -39,6 +45,8 @@ function CreateOrderContent() {
   const [loading, setLoading] = useState(isConfigured);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [usingOfflineCache, setUsingOfflineCache] = useState(false);
 
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -87,13 +95,40 @@ function CreateOrderContent() {
       if (catRes.error) throw catRes.error;
       if (itemRes.error) throw itemRes.error;
 
-      setCategories((catRes.data || []) as MenuCategory[]);
-      setMenuItems((itemRes.data || []) as MenuItem[]);
-      setAddons((addonRes.data || []) as Addon[]);
-      setTables((tableRes.data || []) as RestaurantTable[]);
-      if (settingsRes.data) setSettings(settingsRes.data as RestaurantSettings);
+      const nextCategories = (catRes.data || []) as MenuCategory[];
+      const nextItems = (itemRes.data || []) as MenuItem[];
+      const nextAddons = (addonRes.data || []) as Addon[];
+      const nextTables = (tableRes.data || []) as RestaurantTable[];
+      const nextSettings = (settingsRes.data as RestaurantSettings) || null;
+
+      setCategories(nextCategories);
+      setMenuItems(nextItems);
+      setAddons(nextAddons);
+      setTables(nextTables);
+      if (nextSettings) setSettings(nextSettings);
+      setUsingOfflineCache(false);
+
+      // Save catalog locally so staff can keep taking orders if internet drops
+      saveCatalogCache({
+        categories: nextCategories,
+        menuItems: nextItems,
+        addons: nextAddons,
+        tables: nextTables,
+        settings: nextSettings,
+      });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load menu. Try refreshing.");
+      const cached = readCatalogCache();
+      if (cached && isNetworkError(e)) {
+        setCategories(cached.categories);
+        setMenuItems(cached.menuItems);
+        setAddons(cached.addons);
+        setTables(cached.tables);
+        if (cached.settings) setSettings(cached.settings);
+        setUsingOfflineCache(true);
+        setError(null);
+      } else {
+        setError(e instanceof Error ? e.message : "Could not load menu. Try refreshing.");
+      }
     } finally {
       setLoading(false);
     }
@@ -224,16 +259,89 @@ function CreateOrderContent() {
 
     setSubmitting(true);
     setError(null);
+    setNotice(null);
+
+    const typePrefix =
+      orderType === "dine_in" ? "DI" : orderType === "takeaway" ? "TA" : "DL";
+    const orderNumber = `${typePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const invoiceNumber = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const nowIso = new Date().toISOString();
+    const resolvedCustomerName =
+      customerName.trim() || (orderType === "dine_in" ? "Dine-in Guest" : "Walk-in");
+
+    const buildOfflinePayload = () => ({
+      orderNumber,
+      invoiceNumber,
+      orderType,
+      paymentMethod,
+      isDigitalPayment,
+      txRef: txRef.trim() || null,
+      tableId: orderType === "dine_in" ? tableId : null,
+      customerName: resolvedCustomerName,
+      customerPhone: customerPhone.trim() || null,
+      deliveryAddress: orderType === "delivery" ? deliveryAddress.trim() : null,
+      deliveryInstructions:
+        orderType === "delivery" ? deliveryInstructions.trim() || null : null,
+      specialInstructions: specialInstructions.trim() || null,
+      subtotal: totals.subtotal,
+      discountAmount: totals.discountAmount,
+      taxRatePercent: taxRate,
+      taxAmount: totals.taxAmount,
+      deliveryFee: totals.deliveryFee,
+      totalAmount: totals.totalAmount,
+      confirmedAt: nowIso,
+      items: cart.map((line) => {
+        const unitPrice = line.variant
+          ? Number(line.variant.price)
+          : Number(line.menuItem.base_price);
+        return {
+          menuItemId: line.menuItem.id,
+          variantId: line.variant?.id || null,
+          itemName: line.menuItem.name,
+          variantName: line.variant?.name || null,
+          unitPrice,
+          quantity: line.quantity,
+          specialInstructions: line.specialInstructions.trim() || null,
+          lineSubtotal: unitPrice * line.quantity,
+          addons: line.addons.map((a) => ({
+            addonId: a.addon.id,
+            addonName: a.addon.name,
+            unitPrice: Number(a.addon.price),
+            quantity: a.quantity,
+            lineTotal: Number(a.addon.price) * a.quantity * line.quantity,
+          })),
+        };
+      }),
+    });
+
+    const saveLocallyAndReset = () => {
+      enqueueOfflineOrder(buildOfflinePayload());
+      setCart([]);
+      setCustomerName("");
+      setCustomerPhone("");
+      setDeliveryAddress("");
+      setDeliveryInstructions("");
+      setSpecialInstructions("");
+      setDiscountAmount("0");
+      setTxRef("");
+      setTableId("");
+      setMobileCartOpen(false);
+      setNotice(
+        `No internet — saved #${orderNumber} on this device (${formatPKR(totals.totalAmount)}). It will sync automatically when online.`
+      );
+      setSubmitting(false);
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      saveLocallyAndReset();
+      return;
+    }
+
     try {
       const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
-
-      const typePrefix =
-        orderType === "dine_in" ? "DI" : orderType === "takeaway" ? "TA" : "DL";
-      const orderNumber = `${typePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
-      const invoiceNumber = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
       const { data: orderData, error: orderErr } = await supabase
         .from("orders")
@@ -247,8 +355,7 @@ function CreateOrderContent() {
           payment_status: isDigitalPayment ? "pending_verification" : "unpaid",
           preferred_payment_method: paymentMethod,
           table_id: orderType === "dine_in" ? tableId : null,
-          customer_name:
-            customerName.trim() || (orderType === "dine_in" ? "Dine-in Guest" : "Walk-in"),
+          customer_name: resolvedCustomerName,
           customer_phone: customerPhone.trim() || null,
           delivery_address: orderType === "delivery" ? deliveryAddress.trim() : null,
           delivery_instructions:
@@ -262,7 +369,7 @@ function CreateOrderContent() {
           total_amount: totals.totalAmount,
           paid_amount: 0,
           balance_due: totals.totalAmount,
-          confirmed_at: new Date().toISOString(),
+          confirmed_at: nowIso,
           created_by: user?.id || null,
         })
         .select("*")
@@ -343,6 +450,10 @@ function CreateOrderContent() {
       setMobileCartOpen(false);
       router.push(`/orders/${orderData.id}`);
     } catch (e) {
+      if (isNetworkError(e)) {
+        saveLocallyAndReset();
+        return;
+      }
       setError(e instanceof Error ? e.message : "Could not place order. Please try again.");
     } finally {
       setSubmitting(false);
@@ -668,6 +779,16 @@ function CreateOrderContent() {
   return (
     <AppShell title="New order" defaultSidebarCollapsed hideNewOrderButton>
       {!isConfigured && <SetupBanner />}
+      {usingOfflineCache && (
+        <div className="mb-3 rounded-lg bg-amber-50 px-4 py-2.5 text-[13px] font-medium text-amber-900">
+          You are offline — showing saved menu. New orders will be saved on this device and synced when internet returns.
+        </div>
+      )}
+      {notice && (
+        <div className="mb-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
+          {notice}
+        </div>
+      )}
       {error && (
         <div className="mb-3">
           <ErrorBanner message={error} />
