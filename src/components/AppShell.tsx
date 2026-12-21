@@ -450,7 +450,7 @@ export function AppShell({
       {/* Mobile Bottom Thumb Bar — Scoped strictly to the logged-in role */}
       {visibleMobileNav.length > 0 && (
         <nav
-          className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t border-black/[0.08] bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden"
+          className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t border-black/[0.08] bg-white/95 px-1 pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
           style={{ gridTemplateColumns: `repeat(${visibleMobileNav.length}, minmax(0, 1fr))` }}
         >
           {visibleMobileNav.map((item) => {

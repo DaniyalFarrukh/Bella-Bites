@@ -10,6 +10,7 @@ import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/Da
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { evaluateRiderSettlement, formatPKR } from "@/lib/domain/calculations";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Rider, RiderSettlement } from "@/types/database";
 
 export default function RiderSettlementsPage() {
@@ -52,6 +53,10 @@ export default function RiderSettlementsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useRealtimeRefresh(["rider_settlements", "rider_assignments"], loadData, {
+    enabled: isConfigured,
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();

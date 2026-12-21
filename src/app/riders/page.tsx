@@ -8,6 +8,7 @@ import { RIDER_TABS, SectionTabs } from "@/components/SectionTabs";
 import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Order, Rider } from "@/types/database";
 
 function getShortArea(address: string | null): string {
@@ -57,6 +58,10 @@ export default function RidersPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useRealtimeRefresh(["riders", "orders", "rider_assignments"], loadData, {
+    enabled: isConfigured,
+  });
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
