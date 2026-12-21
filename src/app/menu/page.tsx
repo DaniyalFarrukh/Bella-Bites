@@ -18,6 +18,7 @@ export default function MenuPage() {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [addons, setAddons] = useState<Addon[]>([]);
   const [loading, setLoading] = useState(isConfigured);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
@@ -54,14 +55,25 @@ export default function MenuPage() {
   }, [loadData]);
 
   const toggleAvailability = async (item: MenuItem) => {
-    const supabase = createClient();
-    await supabase.from("menu_items").update({ is_available: !item.is_available }).eq("id", item.id);
-    loadData();
+    try {
+      setError(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("menu_items")
+        .update({ is_available: !item.is_available })
+        .eq("id", item.id);
+      if (err) throw err;
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to update menu item");
+    }
   };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
+      setError(null);
       const supabase = createClient();
       const { error: err } = await supabase.from("menu_items").insert({
         name: name.trim(),
@@ -77,6 +89,8 @@ export default function MenuPage() {
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to add menu item");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -191,7 +205,7 @@ export default function MenuPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white">Save Item</button>
+            <button type="submit" disabled={submitting} className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white disabled:opacity-50">{submitting ? "Saving..." : "Save Item"}</button>
           </div>
         </form>
       </Modal>

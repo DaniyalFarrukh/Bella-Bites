@@ -1,5 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { canAccessRoute, getDefaultRouteForRole } from "@/lib/auth/permissions";
+import type { StaffRole } from "@/types/database";
 import { getSupabaseEnv } from "./config";
 
 export async function updateSession(request: NextRequest) {
@@ -31,23 +33,55 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const isAuthPage = request.nextUrl.pathname.startsWith("/login");
+  const pathname = request.nextUrl.pathname;
+  const isAuthPage = pathname.startsWith("/login");
   const isApiOrStatic =
-    request.nextUrl.pathname.startsWith("/api") ||
-    request.nextUrl.pathname.startsWith("/_next") ||
-    request.nextUrl.pathname.includes(".");
+    pathname.startsWith("/api") ||
+    pathname.startsWith("/_next") ||
+    pathname.includes(".");
 
   if (!user && !isAuthPage && !isApiOrStatic) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = "/login";
-    redirectUrl.searchParams.set("next", request.nextUrl.pathname);
+    redirectUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(redirectUrl);
   }
 
-  if (user && isAuthPage) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/";
-    return NextResponse.redirect(redirectUrl);
+  if (user && !isApiOrStatic) {
+    const { data: profileRow } = await supabase
+      .from("profiles")
+      .select("role, is_active")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const isActive = Boolean(profileRow?.is_active);
+    const role = (profileRow?.role as StaffRole | undefined) || null;
+
+    // Deactivated or unprovisioned accounts are signed out and blocked server-side
+    if (!isActive || !role) {
+      await supabase.auth.signOut();
+      if (!isAuthPage) {
+        const redirectUrl = request.nextUrl.clone();
+        redirectUrl.pathname = "/login";
+        redirectUrl.searchParams.set("error", "disabled");
+        return NextResponse.redirect(redirectUrl);
+      }
+      return supabaseResponse;
+    }
+
+    if (isAuthPage) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = getDefaultRouteForRole(role);
+      redirectUrl.search = "";
+      return NextResponse.redirect(redirectUrl);
+    }
+
+    if (!canAccessRoute(role, pathname)) {
+      const redirectUrl = request.nextUrl.clone();
+      redirectUrl.pathname = getDefaultRouteForRole(role);
+      redirectUrl.search = "";
+      return NextResponse.redirect(redirectUrl);
+    }
   }
 
   return supabaseResponse;

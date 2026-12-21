@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Save, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
-import { ErrorBanner } from "@/components/ui/DataTableStates";
+import { ErrorBanner, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import type { RestaurantSettings } from "@/types/database";
@@ -28,6 +28,7 @@ export default function SettingsPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmNegOpen, setConfirmNegOpen] = useState(false);
 
   const loadSettings = useCallback(async () => {
     if (!isConfigured) return;
@@ -132,7 +133,13 @@ export default function SettingsPage() {
             <input
               type="checkbox"
               checked={Boolean(form.allow_negative_stock)}
-              onChange={(e) => setForm({ ...form, allow_negative_stock: e.target.checked })}
+              onChange={(e) => {
+                if (e.target.checked) {
+                  setConfirmNegOpen(true);
+                } else {
+                  setForm({ ...form, allow_negative_stock: false });
+                }
+              }}
             />
             Allow negative stock deduction (not recommended — keep unchecked to block shortages)
           </label>
@@ -156,6 +163,38 @@ export default function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <Modal
+        open={confirmNegOpen}
+        title="Allow negative stock?"
+        onClose={() => setConfirmNegOpen(false)}
+      >
+        <div className="space-y-4 text-[13px]">
+          <p className="text-[#595753]">
+            Enabling negative stock lets kitchen staff prepare orders even when ingredients are out
+            of stock in the system. Are you sure you want to enable this?
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmNegOpen(false)}
+              className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
+            >
+              Keep blocked
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setForm({ ...form, allow_negative_stock: true });
+                setConfirmNegOpen(false);
+              }}
+              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912]"
+            >
+              Yes, allow negative stock
+            </button>
+          </div>
+        </div>
+      </Modal>
     </AppShell>
   );
 }

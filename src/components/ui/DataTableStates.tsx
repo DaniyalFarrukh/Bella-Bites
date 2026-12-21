@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useId } from "react";
 import { AlertCircle, Inbox, Loader2, X } from "lucide-react";
 
 export function LoadingState({ label = "Loading data" }: { label?: string }) {
@@ -41,7 +41,10 @@ export function ErrorBanner({
   onRetry?: () => void;
 }) {
   return (
-    <div className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-[13px] text-rose-900">
+    <div
+      role="alert"
+      className="flex items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50/70 px-4 py-3 text-[13px] text-rose-900"
+    >
       <div className="flex items-start gap-2.5">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" strokeWidth={1.6} />
         <span>{message}</span>
@@ -74,15 +77,35 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const titleId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4"
+      onClick={onClose}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onClick={(e) => e.stopPropagation()}
         className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl border border-black/[0.08] bg-white shadow-xl`}
       >
         <div className="flex items-start justify-between border-b border-black/[0.08] px-6 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold text-[#181817]">{title}</h2>
+            <h2 id={titleId} className="text-[15px] font-semibold text-[#181817]">
+              {title}
+            </h2>
             {subtitle && (
               <p className="mt-0.5 text-[12px] text-[#84817B]">{subtitle}</p>
             )}
@@ -90,7 +113,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#84817B] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#84817B] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817]"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" strokeWidth={1.6} />

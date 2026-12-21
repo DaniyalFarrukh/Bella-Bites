@@ -42,13 +42,15 @@ function ReceiptContent() {
   }, [orderId]);
 
   const handlePrint = async () => {
-    // Reprint ONLY increments reprint_count — never creates a duplicate order or payment!
+    // Reprint ONLY increments reprint_count atomically — never creates a duplicate order or payment!
     if (order) {
       const supabase = createClient();
-      await supabase
-        .from("orders")
-        .update({ reprint_count: Number(order.reprint_count || 0) + 1 })
-        .eq("id", order.id);
+      const { data: newCount } = await supabase.rpc("increment_receipt_reprint", {
+        p_order_id: order.id,
+      });
+      if (typeof newCount === "number") {
+        setOrder({ ...order, reprint_count: newCount });
+      }
     }
     window.print();
   };
@@ -80,6 +82,19 @@ function ReceiptContent() {
 
       {/* Print-friendly thermal receipt layout (80mm compatible) */}
       <div className="mx-auto max-w-[380px] rounded-2xl border border-black/[0.08] bg-white p-6 font-mono text-xs text-black shadow-sm print:max-w-full print:border-0 print:shadow-none">
+        {/* Large payment state banner at top */}
+        <div
+          className={`mb-3 rounded-lg border-2 py-2 text-center text-base font-bold tracking-wider ${
+            Number(order.balance_due) <= 0
+              ? "border-black text-black"
+              : "border-black bg-stone-100 text-black"
+          }`}
+        >
+          {Number(order.balance_due) <= 0
+            ? "PAID"
+            : `COLLECT Rs ${Number(order.balance_due).toLocaleString("en-PK")}`}
+        </div>
+
         <div className="border-b border-dashed border-stone-400 pb-3 text-center">
           <img
             src="/bella-bite-logo.png"

@@ -97,17 +97,23 @@ export default function DashboardPage() {
     }
     try {
       const supabase = createClient();
+      // Fetch 8 days of orders (covers full 7-day Asia/Karachi window + timezone buffer) without silent 300-row truncation
+      const eightDaysAgoIso = new Date(Date.now() - 8 * 86400000).toISOString();
       const [ordersRes, paymentsRes, ingredientsRes] = await Promise.all([
         supabase
           .from("orders")
-          .select("id, order_number, order_type, status, kitchen_status, payment_status, total_amount, balance_due, created_at")
+          .select(
+            "id, order_number, order_type, status, kitchen_status, delivery_status, payment_status, total_amount, balance_due, created_at"
+          )
+          .gte("created_at", eightDaysAgoIso)
           .order("created_at", { ascending: false })
-          .limit(300),
+          .limit(1000),
         supabase
           .from("payments")
           .select("id, status, amount, payment_method, paid_at")
+          .eq("status", "pending_verification")
           .order("paid_at", { ascending: false })
-          .limit(300),
+          .limit(500),
         supabase
           .from("ingredients")
           .select("id, current_quantity, minimum_stock_level")
@@ -177,9 +183,10 @@ export default function DashboardPage() {
     (p) => p.status === "pending_verification"
   ).length;
 
-  // Late orders: active non-completed, non-cancelled orders waiting >= 35 min
+  // Late orders: active non-completed, non-cancelled, non-delivered orders waiting >= 35 min
   const lateOrdersCount = orders.filter((o) => {
     if (["completed", "cancelled"].includes(o.status)) return false;
+    if (o.delivery_status === "delivered") return false;
     if (!nowMs) return false;
     const mins = Math.floor((nowMs - new Date(o.created_at).getTime()) / 60000);
     return mins >= LATE_MINUTES_THRESHOLD;

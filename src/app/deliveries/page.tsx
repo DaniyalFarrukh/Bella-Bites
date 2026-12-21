@@ -129,25 +129,39 @@ export default function DeliveriesPage() {
         if (prof?.role) setRole(prof.role as StaffRole);
       }
 
-      const [oRes, rRes, aRes, pRes] = await Promise.all([
+      const [oRes, rRes] = await Promise.all([
         supabase
           .from("orders")
           .select("*, riders(full_name, phone)")
           .eq("order_type", "delivery")
-          .order("created_at", { ascending: false }),
+          .order("created_at", { ascending: false })
+          .limit(200),
         supabase.from("riders").select("*").eq("is_active", true).order("full_name"),
-        supabase
-          .from("rider_assignments")
-          .select("id, order_id, is_current, cash_expected, cash_collected, cash_settled")
-          .eq("is_current", true),
-        supabase
-          .from("payments")
-          .select("id, order_id, payment_method, amount, status"),
       ]);
 
       if (oRes.error) throw oRes.error;
-      setOrders((oRes.data || []) as Order[]);
+      const loadedOrders = (oRes.data || []) as Order[];
+      setOrders(loadedOrders);
       setRiders((rRes.data || []) as Rider[]);
+
+      const orderIds = loadedOrders.map((o) => o.id);
+      if (orderIds.length === 0) {
+        setAssignmentsByOrder({});
+        setPaymentsByOrder({});
+        return;
+      }
+
+      const [aRes, pRes] = await Promise.all([
+        supabase
+          .from("rider_assignments")
+          .select("id, order_id, is_current, cash_expected, cash_collected, cash_settled")
+          .eq("is_current", true)
+          .in("order_id", orderIds),
+        supabase
+          .from("payments")
+          .select("id, order_id, payment_method, amount, status")
+          .in("order_id", orderIds),
+      ]);
 
       const aMap: Record<string, DeliveryAssignmentInfo> = {};
       for (const a of (aRes.data || []) as DeliveryAssignmentInfo[]) {
@@ -265,10 +279,10 @@ export default function DeliveriesPage() {
     setNotice(null);
     try {
       const supabase = createClient();
-      const { error: err } = await supabase
-        .from("riders")
-        .update({ availability: "available" })
-        .eq("id", rider.id);
+      const { error: err } = await supabase.rpc("set_rider_availability_atomic", {
+        p_rider_id: rider.id,
+        p_availability: "available",
+      });
       if (err) throw err;
       setNotice(`${rider.full_name} is back at the restaurant and free for the next order.`);
       await loadData();
@@ -375,79 +389,15 @@ export default function DeliveriesPage() {
     setNotice(null);
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
       const amt = Number(collectedAmount || 0);
-      const nowIso = new Date().toISOString();
 
-      const { error: oErr } = await supabase
-        .from("orders")
-        .update({
-          delivery_status: "delivered",
-          delivered_at: deliverModalOrder.delivered_at || nowIso,
-          payment_status:
-            collectedMethod !== "none" && amt > 0
-              ? "pending_verification"
-              : deliverModalOrder.payment_status,
-        })
-        .eq("id", deliverModalOrder.id);
-      if (oErr) throw oErr;
-
-      if (collectedMethod === "cash" && amt > 0) {
-        const existing = assignmentsByOrder[deliverModalOrder.id];
-        await supabase
-          .from("rider_assignments")
-          .update({
-            delivery_status: "delivered",
-            delivered_at: nowIso,
-            cash_collected: Number(existing?.cash_collected || 0) + amt,
-            notes: `Rider collected PKR ${amt} cash at door — awaiting handover in Cash settlements`,
-          })
-          .eq("order_id", deliverModalOrder.id)
-          .eq("is_current", true);
-      } else {
-        await supabase
-          .from("rider_assignments")
-          .update({ delivery_status: "delivered", delivered_at: nowIso })
-          .eq("order_id", deliverModalOrder.id)
-          .eq("is_current", true);
-      }
-
-      if (collectedMethod !== "none" && amt > 0) {
-        const existingPendingDigital =
-          collectedMethod !== "cash"
-            ? (paymentsByOrder[deliverModalOrder.id] || []).find(
-                (p) =>
-                  p.payment_method === collectedMethod &&
-                  p.status === "pending_verification"
-              )
-            : undefined;
-
-        if (existingPendingDigital) {
-          if (collectedRef.trim()) {
-            await supabase
-              .from("payments")
-              .update({ transaction_reference: collectedRef.trim() })
-              .eq("id", existingPendingDigital.id);
-          }
-        } else {
-          const { error: pErr } = await supabase.from("payments").insert({
-            order_id: deliverModalOrder.id,
-            payment_method: collectedMethod,
-            amount: amt,
-            transaction_reference: collectedRef.trim() || null,
-            collected_by_rider_id: deliverModalOrder.rider_id,
-            received_by_staff_id: user?.id || null,
-            status: "pending_verification",
-            notes:
-              collectedMethod === "cash"
-                ? "Cash collected by rider at door — awaiting handover in Cash settlements"
-                : `${collectedMethod} reported at door — manager must verify in merchant app`,
-          });
-          if (pErr) throw pErr;
-        }
-      }
+      const { error: err } = await supabase.rpc("record_rider_delivery_atomic", {
+        p_order_id: deliverModalOrder.id,
+        p_collected_method: collectedMethod,
+        p_collected_amount: amt,
+        p_tx_ref: collectedRef.trim() || null,
+      });
+      if (err) throw err;
 
       const riderLabel =
         deliverModalOrder.riders?.full_name ||
@@ -481,12 +431,12 @@ export default function DeliveriesPage() {
         .update({ delivery_status: status, dispatched_at: new Date().toISOString() })
         .eq("id", order.id);
       if (err) throw err;
-      // Lock the rider as busy (out on delivery) so they cannot be assigned more orders until back
       if (status === "dispatched" && order.rider_id) {
-        await supabase
-          .from("riders")
-          .update({ availability: "busy" })
-          .eq("id", order.rider_id);
+        const { error: rErr } = await supabase.rpc("set_rider_availability_atomic", {
+          p_rider_id: order.rider_id,
+          p_availability: "busy",
+        });
+        if (rErr) throw rErr;
       }
       setNotice(message);
       await loadData();
@@ -1127,7 +1077,7 @@ export default function DeliveriesPage() {
                   <input
                     value={collectedRef}
                     onChange={(e) => setCollectedRef(e.target.value)}
-                    placeholder="e.g. JC-994812034 or EP-..."
+                    placeholder="Enter transaction reference"
                     className="h-10 w-full rounded-lg border border-black/[0.12] px-3 outline-none focus:border-[#C9331A]"
                   />
                 </div>

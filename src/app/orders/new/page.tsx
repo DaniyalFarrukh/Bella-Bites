@@ -263,13 +263,18 @@ function CreateOrderContent() {
 
     const typePrefix =
       orderType === "dine_in" ? "DI" : orderType === "takeaway" ? "TA" : "DL";
-    const orderNumber = `${typePrefix}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const clientOrderId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`;
+    const orderNumber = `${typePrefix}-${Date.now().toString().slice(-6)}`;
+    const invoiceNumber = `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
     const nowIso = new Date().toISOString();
     const resolvedCustomerName =
       customerName.trim() || (orderType === "dine_in" ? "Dine-in Guest" : "Walk-in");
 
     const buildOfflinePayload = () => ({
+      clientOrderId,
       orderNumber,
       invoiceNumber,
       orderType,
@@ -339,113 +344,35 @@ function CreateOrderContent() {
 
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      const rpcItems = cart.map((line) => ({
+        menu_item_id: line.menuItem.id,
+        variant_id: line.variant?.id || null,
+        quantity: line.quantity,
+        special_instructions: line.specialInstructions.trim() || null,
+        addons: line.addons.map((a) => ({
+          addon_id: a.addon.id,
+          quantity: a.quantity,
+        })),
+      }));
 
-      const { data: orderData, error: orderErr } = await supabase
-        .from("orders")
-        .insert({
-          order_number: orderNumber,
-          invoice_number: invoiceNumber,
-          order_type: orderType,
-          status: "confirmed",
-          kitchen_status: "new",
-          delivery_status: orderType === "delivery" ? "awaiting_preparation" : "not_applicable",
-          payment_status: isDigitalPayment ? "pending_verification" : "unpaid",
-          preferred_payment_method: paymentMethod,
-          table_id: orderType === "dine_in" ? tableId : null,
-          customer_name: resolvedCustomerName,
-          customer_phone: customerPhone.trim() || null,
-          delivery_address: orderType === "delivery" ? deliveryAddress.trim() : null,
-          delivery_instructions:
-            orderType === "delivery" ? deliveryInstructions.trim() || null : null,
-          special_instructions: specialInstructions.trim() || null,
-          subtotal: totals.subtotal,
-          discount_amount: totals.discountAmount,
-          tax_rate_percent: taxRate,
-          tax_amount: totals.taxAmount,
-          delivery_fee: totals.deliveryFee,
-          total_amount: totals.totalAmount,
-          paid_amount: 0,
-          balance_due: totals.totalAmount,
-          confirmed_at: nowIso,
-          created_by: user?.id || null,
-        })
-        .select("*")
-        .single();
+      const { data: orderData, error: orderErr } = await supabase.rpc("create_order_atomic", {
+        p_order_type: orderType,
+        p_table_id: orderType === "dine_in" ? tableId : null,
+        p_customer_name: resolvedCustomerName,
+        p_customer_phone: customerPhone.trim() || null,
+        p_delivery_address: orderType === "delivery" ? deliveryAddress.trim() : null,
+        p_delivery_instructions:
+          orderType === "delivery" ? deliveryInstructions.trim() || null : null,
+        p_special_instructions: specialInstructions.trim() || null,
+        p_discount_amount: totals.discountAmount,
+        p_payment_method: paymentMethod,
+        p_tx_ref: txRef.trim() || null,
+        p_items: rpcItems,
+        p_client_order_id: clientOrderId,
+        p_confirmed_at: nowIso,
+      });
 
       if (orderErr) throw orderErr;
-
-      // Insert items and add-ons
-      for (const line of cart) {
-        const unitPrice = line.variant
-          ? Number(line.variant.price)
-          : Number(line.menuItem.base_price);
-        const { data: itemRow, error: itemErr } = await supabase
-          .from("order_items")
-          .insert({
-            order_id: orderData.id,
-            menu_item_id: line.menuItem.id,
-            variant_id: line.variant?.id || null,
-            item_name_snapshot: line.menuItem.name,
-            variant_name_snapshot: line.variant?.name || null,
-            unit_price_snapshot: unitPrice,
-            quantity: line.quantity,
-            kitchen_status: "new",
-            kitchen_batch: 1,
-            special_instructions: line.specialInstructions.trim() || null,
-            line_subtotal: unitPrice * line.quantity,
-            sent_to_kitchen_at: new Date().toISOString(),
-            created_by: user?.id || null,
-          })
-          .select("*")
-          .single();
-        if (itemErr) throw itemErr;
-
-        if (line.addons.length > 0) {
-          const addonRows = line.addons.map((a) => ({
-            order_item_id: itemRow.id,
-            addon_id: a.addon.id,
-            addon_name_snapshot: a.addon.name,
-            unit_price_snapshot: Number(a.addon.price),
-            quantity: a.quantity,
-            line_total: Number(a.addon.price) * a.quantity * line.quantity,
-          }));
-          const { error: addonErr } = await supabase.from("order_item_addons").insert(addonRows);
-          if (addonErr) throw addonErr;
-        }
-      }
-
-      // Mark table occupied for dine-in
-      if (orderType === "dine_in" && tableId) {
-        await supabase.from("restaurant_tables").update({ status: "occupied" }).eq("id", tableId);
-      }
-
-      // If digital payment selected, create pending_verification record
-      if (isDigitalPayment && totals.totalAmount > 0) {
-        await supabase.from("payments").insert({
-          order_id: orderData.id,
-          payment_method: paymentMethod,
-          amount: totals.totalAmount,
-          transaction_reference: txRef.trim() || null,
-          sender_phone: customerPhone.trim() || null,
-          sender_account_name: customerName.trim() || null,
-          status: "pending_verification",
-          received_by_staff_id: user?.id || null,
-          notes: txRef.trim()
-            ? "Reference recorded on order creation — awaiting manual manager verification"
-            : "Digital payment selected — pending transaction reference & manual verification",
-        });
-      }
-
-      await supabase.from("order_status_history").insert({
-        order_id: orderData.id,
-        field_changed: "status",
-        new_value: "confirmed",
-        notes: `Order created (${orderType.replace("_", " ")}) and sent to kitchen`,
-        changed_by: user?.id || null,
-      });
 
       setMobileCartOpen(false);
       router.push(`/orders/${orderData.id}`);

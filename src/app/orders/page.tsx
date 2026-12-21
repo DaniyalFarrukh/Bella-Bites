@@ -114,7 +114,7 @@ function getAmountLabel(
   if (order.status === "cancelled") {
     return { amount: formatPKR(total), state: "Cancelled", warn: false };
   }
-  if (order.payment_status === "verified" || due <= 0) {
+  if (due <= 0) {
     return { amount: formatPKR(total), state: "Paid", warn: false };
   }
   if (order.order_type === "delivery" && order.delivery_status === "delivered") {
@@ -266,22 +266,33 @@ export default function OrdersPage() {
     try {
       setError(null);
       const supabase = createClient();
-      const [oRes, aRes, pRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select("*, restaurant_tables(table_number, section), riders(full_name, phone)")
-          .order("created_at", { ascending: false })
-          .limit(200),
+      const oRes = await supabase
+        .from("orders")
+        .select("*, restaurant_tables(table_number, section), riders(full_name, phone)")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if (oRes.error) throw oRes.error;
+      const loadedOrders = (oRes.data || []) as Order[];
+      setOrders(loadedOrders);
+
+      const orderIds = loadedOrders.map((o) => o.id);
+      if (orderIds.length === 0) {
+        setRiderCashByOrder({});
+        setPaymentsByOrder({});
+        return;
+      }
+
+      const [aRes, pRes] = await Promise.all([
         supabase
           .from("rider_assignments")
           .select("order_id, cash_collected")
-          .eq("is_current", true),
+          .eq("is_current", true)
+          .in("order_id", orderIds),
         supabase
           .from("payments")
-          .select("order_id, payment_method, status"),
+          .select("order_id, payment_method, status")
+          .in("order_id", orderIds),
       ]);
-      if (oRes.error) throw oRes.error;
-      setOrders((oRes.data || []) as Order[]);
 
       const cMap: Record<string, number> = {};
       for (const a of (aRes.data || []) as OrderRiderAssignmentInfo[]) {

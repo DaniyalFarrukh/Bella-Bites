@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -94,6 +94,22 @@ const MOBILE_NAV = [
   { href: "/deliveries", label: "Deliveries", icon: Truck },
 ];
 
+interface StaffAuthContextValue {
+  profile: Profile | null;
+  role: StaffRole | null;
+  roleLoaded: boolean;
+}
+
+const StaffAuthContext = createContext<StaffAuthContextValue>({
+  profile: null,
+  role: null,
+  roleLoaded: false,
+});
+
+export function useStaffAuth() {
+  return useContext(StaffAuthContext);
+}
+
 export function AppShell({
   title,
   subtitle,
@@ -175,9 +191,9 @@ export function AppShell({
     });
   }, [isConfigured]);
 
-  const role: StaffRole | null = profile?.role || null;
+  const role: StaffRole | null = profile?.is_active === false ? null : profile?.role || null;
   const homeHref = getDefaultRouteForRole(role);
-  const routeAllowed = !isConfigured || !roleLoaded || !role || canAccessRoute(role, pathname);
+  const routeAllowed = !isConfigured || (roleLoaded && Boolean(role) && canAccessRoute(role, pathname));
 
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
@@ -367,6 +383,7 @@ export function AppShell({
   );
 
   return (
+    <StaffAuthContext.Provider value={{ profile, role, roleLoaded }}>
     <div className="flex min-h-screen bg-[#F7F7F5] text-[#181817]">
       {/* Desktop Sidebar */}
       <aside
@@ -424,7 +441,11 @@ export function AppShell({
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 sm:p-8 lg:pb-8">
-          {!routeAllowed ? (
+          {isConfigured && !roleLoaded ? (
+            <div className="flex min-h-[240px] items-center justify-center text-[13px] text-[#84817B]">
+              Verifying staff session...
+            </div>
+          ) : !routeAllowed ? (
             <div className="mx-auto mt-12 max-w-md rounded-2xl border border-black/[0.08] bg-white p-8 text-center">
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FDF2F0] text-[#C9331A]">
                 <Lock className="h-5 w-5" strokeWidth={1.6} />
@@ -483,5 +504,6 @@ export function AppShell({
 
       <QuickJumpModal open={jumpOpen} onClose={() => setJumpOpen(false)} role={role} />
     </div>
+    </StaffAuthContext.Provider>
   );
 }

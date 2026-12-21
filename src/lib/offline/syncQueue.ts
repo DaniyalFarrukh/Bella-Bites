@@ -33,6 +33,7 @@ export interface OfflineOrderItemPayload {
 }
 
 export interface OfflineOrderPayload {
+  clientOrderId?: string;
   orderNumber: string;
   invoiceNumber: string;
   orderType: OrderType;
@@ -179,6 +180,127 @@ export function readCatalogCache(): OfflineCatalogCache | null {
 
 let syncInProgress = false;
 
+async function runSyncLoop(): Promise<{
+  syncedCount: number;
+  failedCount: number;
+  remainingCount: number;
+}> {
+  const queue = readQueue();
+  if (queue.length === 0) {
+    return { syncedCount: 0, failedCount: 0, remainingCount: 0 };
+  }
+
+  let syncedCount = 0;
+  let failedCount = 0;
+
+  const supabase = createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { syncedCount: 0, failedCount: 0, remainingCount: queue.length };
+  }
+
+  // Only sync under roles authorized to create orders (prevents wrong-role failures on shared tablets)
+  const { data: prof } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (
+    !prof?.is_active ||
+    !["admin", "manager", "cashier", "waiter"].includes(String(prof.role || ""))
+  ) {
+    return { syncedCount: 0, failedCount: 0, remainingCount: queue.length };
+  }
+
+  for (const entry of queue) {
+    if (entry.type !== "create_order") continue;
+    if (!navigator.onLine) break;
+
+    // Ensure a stable clientOrderId exists for true server-side idempotency
+    const clientOrderId =
+      entry.payload.clientOrderId ||
+      (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : `00000000-0000-4000-8000-${Date.now().toString(16).padStart(12, "0").slice(-12)}`);
+
+    writeQueue(
+      readQueue().map((e) =>
+        e.id === entry.id
+          ? {
+              ...e,
+              status: "syncing",
+              attempts: e.attempts + 1,
+              error: undefined,
+              payload: { ...e.payload, clientOrderId },
+            }
+          : e
+      )
+    );
+
+    const p = entry.payload;
+    try {
+      const rpcItems = p.items.map((item) => ({
+        menu_item_id: item.menuItemId,
+        variant_id: item.variantId,
+        quantity: item.quantity,
+        special_instructions: item.specialInstructions,
+        addons: item.addons.map((a) => ({
+          addon_id: a.addonId,
+          quantity: a.quantity,
+        })),
+      }));
+
+      const { error: rpcErr } = await supabase.rpc("create_order_atomic", {
+        p_order_type: p.orderType,
+        p_table_id: p.orderType === "dine_in" ? p.tableId : null,
+        p_customer_name: p.customerName,
+        p_customer_phone: p.customerPhone,
+        p_delivery_address: p.orderType === "delivery" ? p.deliveryAddress : null,
+        p_delivery_instructions:
+          p.orderType === "delivery" ? p.deliveryInstructions : null,
+        p_special_instructions: p.specialInstructions,
+        p_discount_amount: p.discountAmount,
+        p_payment_method: p.paymentMethod,
+        p_tx_ref: p.txRef,
+        p_items: rpcItems,
+        p_client_order_id: clientOrderId,
+        p_confirmed_at: p.confirmedAt,
+      });
+      if (rpcErr) throw rpcErr;
+
+      // Remove synced entry from local queue
+      writeQueue(readQueue().filter((e) => e.id !== entry.id));
+      syncedCount += 1;
+    } catch (err) {
+      if (isNetworkError(err)) {
+        writeQueue(
+          readQueue().map((e) =>
+            e.id === entry.id
+              ? { ...e, status: "pending", error: "Waiting for internet connection" }
+              : e
+          )
+        );
+        break;
+      }
+      const message = err instanceof Error ? err.message : "Could not sync order";
+      writeQueue(
+        readQueue().map((e) =>
+          e.id === entry.id ? { ...e, status: "failed", error: message } : e
+        )
+      );
+      failedCount += 1;
+    }
+  }
+
+  if (syncedCount > 0 && typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SYNC_COMPLETE_EVENT));
+  }
+
+  return { syncedCount, failedCount, remainingCount: readQueue().length };
+}
+
 export async function syncOfflineQueue(): Promise<{
   syncedCount: number;
   failedCount: number;
@@ -188,178 +310,21 @@ export async function syncOfflineQueue(): Promise<{
     return { syncedCount: 0, failedCount: 0, remainingCount: readQueue().length };
   }
 
-  const queue = readQueue();
-  if (queue.length === 0) {
-    return { syncedCount: 0, failedCount: 0, remainingCount: 0 };
-  }
-
   syncInProgress = true;
-  let syncedCount = 0;
-  let failedCount = 0;
-
   try {
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    for (const entry of queue) {
-      if (entry.type !== "create_order") continue;
-      if (!navigator.onLine) break;
-
-      // Mark syncing
-      writeQueue(
-        readQueue().map((e) =>
-          e.id === entry.id
-            ? { ...e, status: "syncing", attempts: e.attempts + 1, error: undefined }
-            : e
-        )
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      return await navigator.locks.request(
+        "bb-offline-sync-lock",
+        { ifAvailable: true },
+        async (lock) => {
+          if (!lock) {
+            return { syncedCount: 0, failedCount: 0, remainingCount: readQueue().length };
+          }
+          return await runSyncLoop();
+        }
       );
-
-      const p = entry.payload;
-      try {
-        // Idempotency check: skip insert if this order_number already synced earlier
-        const { data: existingOrder, error: lookupErr } = await supabase
-          .from("orders")
-          .select("id")
-          .eq("order_number", p.orderNumber)
-          .maybeSingle();
-        if (lookupErr) throw lookupErr;
-
-        if (!existingOrder) {
-          const { data: orderData, error: orderErr } = await supabase
-            .from("orders")
-            .insert({
-              order_number: p.orderNumber,
-              invoice_number: p.invoiceNumber,
-              order_type: p.orderType,
-              status: "confirmed",
-              kitchen_status: "new",
-              delivery_status: p.orderType === "delivery" ? "awaiting_preparation" : "not_applicable",
-              payment_status: p.isDigitalPayment ? "pending_verification" : "unpaid",
-              preferred_payment_method: p.paymentMethod,
-              table_id: p.orderType === "dine_in" ? p.tableId : null,
-              customer_name: p.customerName,
-              customer_phone: p.customerPhone,
-              delivery_address: p.orderType === "delivery" ? p.deliveryAddress : null,
-              delivery_instructions:
-                p.orderType === "delivery" ? p.deliveryInstructions : null,
-              special_instructions: p.specialInstructions,
-              subtotal: p.subtotal,
-              discount_amount: p.discountAmount,
-              tax_rate_percent: p.taxRatePercent,
-              tax_amount: p.taxAmount,
-              delivery_fee: p.deliveryFee,
-              total_amount: p.totalAmount,
-              paid_amount: 0,
-              balance_due: p.totalAmount,
-              confirmed_at: p.confirmedAt,
-              created_by: user?.id || null,
-            })
-            .select("*")
-            .single();
-          if (orderErr) throw orderErr;
-
-          for (const item of p.items) {
-            const { data: itemRow, error: itemErr } = await supabase
-              .from("order_items")
-              .insert({
-                order_id: orderData.id,
-                menu_item_id: item.menuItemId,
-                variant_id: item.variantId,
-                item_name_snapshot: item.itemName,
-                variant_name_snapshot: item.variantName,
-                unit_price_snapshot: item.unitPrice,
-                quantity: item.quantity,
-                kitchen_status: "new",
-                kitchen_batch: 1,
-                special_instructions: item.specialInstructions,
-                line_subtotal: item.lineSubtotal,
-                sent_to_kitchen_at: p.confirmedAt,
-                created_by: user?.id || null,
-              })
-              .select("*")
-              .single();
-            if (itemErr) throw itemErr;
-
-            if (item.addons.length > 0) {
-              const addonRows = item.addons.map((a) => ({
-                order_item_id: itemRow.id,
-                addon_id: a.addonId,
-                addon_name_snapshot: a.addonName,
-                unit_price_snapshot: a.unitPrice,
-                quantity: a.quantity,
-                line_total: a.lineTotal,
-              }));
-              const { error: addonErr } = await supabase
-                .from("order_item_addons")
-                .insert(addonRows);
-              if (addonErr) throw addonErr;
-            }
-          }
-
-          if (p.orderType === "dine_in" && p.tableId) {
-            await supabase
-              .from("restaurant_tables")
-              .update({ status: "occupied" })
-              .eq("id", p.tableId);
-          }
-
-          if (p.isDigitalPayment && p.totalAmount > 0) {
-            await supabase.from("payments").insert({
-              order_id: orderData.id,
-              payment_method: p.paymentMethod,
-              amount: p.totalAmount,
-              transaction_reference: p.txRef,
-              sender_phone: p.customerPhone,
-              sender_account_name: p.customerName,
-              status: "pending_verification",
-              received_by_staff_id: user?.id || null,
-              notes: p.txRef
-                ? "Synced from offline device — awaiting manual manager verification"
-                : "Synced from offline device — pending reference & verification",
-            });
-          }
-
-          await supabase.from("order_status_history").insert({
-            order_id: orderData.id,
-            field_changed: "status",
-            new_value: "confirmed",
-            notes: `Order created offline (${p.orderType.replace("_", " ")}) and synced automatically`,
-            changed_by: user?.id || null,
-          });
-        }
-
-        // Remove synced entry from local queue
-        writeQueue(readQueue().filter((e) => e.id !== entry.id));
-        syncedCount += 1;
-      } catch (err) {
-        if (isNetworkError(err)) {
-          // Put back to pending and stop trying until connection returns
-          writeQueue(
-            readQueue().map((e) =>
-              e.id === entry.id
-                ? { ...e, status: "pending", error: "Waiting for internet connection" }
-                : e
-            )
-          );
-          break;
-        }
-        const message = err instanceof Error ? err.message : "Could not sync order";
-        writeQueue(
-          readQueue().map((e) =>
-            e.id === entry.id ? { ...e, status: "failed", error: message } : e
-          )
-        );
-        failedCount += 1;
-      }
     }
-
-    if (syncedCount > 0 && typeof window !== "undefined") {
-      window.dispatchEvent(new Event(SYNC_COMPLETE_EVENT));
-    }
-
-    return { syncedCount, failedCount, remainingCount: readQueue().length };
+    return await runSyncLoop();
   } finally {
     syncInProgress = false;
   }

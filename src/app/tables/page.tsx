@@ -1,35 +1,104 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Plus, RefreshCw, Sparkles, Users } from "lucide-react";
+import { ArrowRightLeft, Plus, Printer, RefreshCw, Users, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
-import { StatusBadge } from "@/components/StatusBadge";
-import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
-import type { Order, RestaurantTable, TableStatus } from "@/types/database";
+import type { Order, OrderItem, Reservation, RestaurantTable, TableStatus } from "@/types/database";
 
-const TABLE_CARD_STYLE: Record<TableStatus, string> = {
-  available: "border-emerald-200 bg-emerald-50/50",
-  reserved: "border-amber-200 bg-amber-50/60",
-  occupied: "border-[#C9331A]/30 bg-[#C9331A]/5",
-  cleaning: "border-sky-200 bg-sky-50/60",
-};
+type FilterKey = "all" | "available" | "occupied" | "reserved" | "cleaning";
+type RichOrder = Order & { order_items?: OrderItem[] };
+
+const TIME_ZONE = "Asia/Karachi";
+const AREA_ORDER = ["Main Hall", "Family Hall", "Outdoor Patio"];
+
+function toKarachiDateKey(input: Date | string): string {
+  const d = typeof input === "string" ? new Date(input) : input;
+  if (isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+function formatTimeSeated(iso: string, nowMs: number | null): string {
+  if (!nowMs) return "";
+  const mins = Math.max(1, Math.floor((nowMs - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins}m`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+function formatReservationTime(timeStr: string): string {
+  const parts = timeStr.split(":");
+  const h = Number(parts[0] || 0);
+  const m = String(parts[1] || "00").padStart(2, "0");
+  const suffix = h >= 12 ? "PM" : "AM";
+  const hr12 = h % 12 === 0 ? 12 : h % 12;
+  return `${hr12}:${m} ${suffix}`;
+}
+
+function naturalCompareTable(a: RestaurantTable, b: RestaurantTable): number {
+  return a.table_number.localeCompare(b.table_number, undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+}
+
+function getOrderStateLabel(order: RichOrder): string {
+  if (order.status === "completed" && Number(order.balance_due) > 0) return "Served · unpaid";
+  if (order.status === "ready" || order.kitchen_status === "ready") return "Ready";
+  if (order.status === "preparing" || order.kitchen_status === "preparing") return "Cooking";
+  return "New";
+}
+
+function getActiveItems(order: RichOrder): OrderItem[] {
+  return (order.order_items || []).filter((item) => item.kitchen_status !== "cancelled");
+}
+
+function getEffectiveOrderTotal(order: RichOrder): number {
+  return order.status === "cancelled" ? 0 : Number(order.total_amount || 0);
+}
 
 export default function TablesPage() {
   const { isConfigured } = getSupabaseEnv();
-  const [tables, setTables] = useState<RestaurantTable[]>([]);
-  const [activeOrders, setActiveOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(isConfigured);
-  const [error, setError] = useState<string | null>(null);
 
+  const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [orders, setOrders] = useState<RichOrder[]>([]);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [loading, setLoading] = useState(isConfigured);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const [filter, setFilter] = useState<FilterKey>("all");
+  const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [nowMs, setNowMs] = useState<number | null>(null);
+
+  // Add Table modal
   const [addOpen, setAddOpen] = useState(false);
   const [tableNumber, setTableNumber] = useState("");
   const [section, setSection] = useState("Main Hall");
   const [capacity, setCapacity] = useState(4);
+
+  // Move Table modal
+  const [moveOpen, setMoveOpen] = useState(false);
+  const [moveDestId, setMoveDestId] = useState("");
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const loadData = useCallback(async () => {
     if (!isConfigured) {
@@ -39,19 +108,32 @@ export default function TablesPage() {
     try {
       setError(null);
       const supabase = createClient();
-      const [tRes, oRes] = await Promise.all([
-        supabase.from("restaurant_tables").select("*").eq("is_active", true).order("table_number"),
+      const [tRes, oRes, rRes] = await Promise.all([
+        supabase.from("restaurant_tables").select("*").eq("is_active", true),
         supabase
           .from("orders")
-          .select("*")
+          .select("*, order_items(*, order_item_addons(*))")
           .eq("order_type", "dine_in")
-          .not("status", "in", "(completed,cancelled)"),
+          .neq("status", "cancelled")
+          .order("created_at", { ascending: true }),
+        supabase
+          .from("reservations")
+          .select("*")
+          .eq("status", "confirmed")
+          .order("starts_at", { ascending: true }),
       ]);
       if (tRes.error) throw tRes.error;
+      if (oRes.error) throw oRes.error;
+      if (rRes.error) throw rRes.error;
+
       setTables((tRes.data || []) as RestaurantTable[]);
-      setActiveOrders((oRes.data || []) as Order[]);
+      const activeDineIn = ((oRes.data || []) as RichOrder[]).filter(
+        (o) => o.status !== "completed" || Number(o.balance_due) > 0
+      );
+      setOrders(activeDineIn);
+      setReservations((rRes.data || []) as Reservation[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load tables");
+      setError(e instanceof Error ? e.message : "Could not load tables.");
     } finally {
       setLoading(false);
     }
@@ -61,24 +143,193 @@ export default function TablesPage() {
     loadData();
   }, [loadData]);
 
-  useRealtimeRefresh(["restaurant_tables", "orders"], loadData, { enabled: isConfigured });
+  useRealtimeRefresh(["restaurant_tables", "orders", "reservations"], loadData, {
+    enabled: isConfigured,
+  });
 
-  const setStatus = async (id: string, status: TableStatus) => {
+  const todayKey = nowMs ? toKarachiDateKey(new Date(nowMs)) : "";
+
+  const getTableMeta = useCallback(
+    (table: RestaurantTable) => {
+      const tableOrders = orders.filter((o) => o.table_id === table.id);
+      const hasUnpaidOrder = tableOrders.some((o) => Number(o.balance_due) > 0);
+      const combinedTotal = tableOrders.reduce(
+        (sum, o) => sum + getEffectiveOrderTotal(o),
+        0
+      );
+      const combinedBalance = tableOrders.reduce(
+        (sum, o) => sum + Math.max(0, Number(o.balance_due || 0)),
+        0
+      );
+
+      const tableReservations = reservations.filter((r) => r.table_id === table.id);
+      const imminentRes = tableReservations.find((r) => {
+        if (!nowMs || !todayKey) return false;
+        const startMs = new Date(r.starts_at).getTime();
+        const endMs = new Date(r.ends_at).getTime();
+        const resDayKey = toKarachiDateKey(r.starts_at);
+        if (resDayKey !== todayKey) return false;
+        const twoHoursMs = 2 * 60 * 60 * 1000;
+        return startMs - nowMs <= twoHoursMs && nowMs <= endMs;
+      });
+      const laterRes = tableReservations.find((r) => r.id !== imminentRes?.id);
+
+      let displayStatus: TableStatus = table.status;
+      if (tableOrders.length > 0 || table.status === "occupied") {
+        displayStatus = "occupied";
+      } else if (table.status === "cleaning") {
+        displayStatus = "cleaning";
+      } else if (imminentRes) {
+        displayStatus = "reserved";
+      } else {
+        displayStatus = "available";
+      }
+
+      return {
+        tableOrders,
+        hasUnpaidOrder,
+        combinedTotal,
+        combinedBalance,
+        imminentRes,
+        laterRes,
+        displayStatus,
+      };
+    },
+    [orders, reservations, nowMs, todayKey]
+  );
+
+  const counts = useMemo(() => {
+    const c = { all: tables.length, available: 0, occupied: 0, reserved: 0, cleaning: 0 };
+    for (const t of tables) {
+      c[getTableMeta(t).displayStatus] += 1;
+    }
+    return c;
+  }, [tables, getTableMeta]);
+
+  const groupedAreas = useMemo(() => {
+    const filtered = tables.filter((t) =>
+      filter === "all" ? true : getTableMeta(t).displayStatus === filter
+    );
+
+    const map = new Map<string, RestaurantTable[]>();
+    for (const t of tables) {
+      const area = t.section || "Main Hall";
+      if (!map.has(area)) map.set(area, []);
+      map.get(area)!.push(t);
+    }
+
+    const allAreas = Array.from(map.keys()).sort((a, b) => {
+      const ia = AREA_ORDER.indexOf(a);
+      const ib = AREA_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    return allAreas
+      .map((area) => {
+        const allInArea = (map.get(area) || []).sort(naturalCompareTable);
+        const visibleInArea = filtered
+          .filter((t) => (t.section || "Main Hall") === area)
+          .sort(naturalCompareTable);
+        const freeCount = allInArea.filter(
+          (t) => getTableMeta(t).displayStatus === "available"
+        ).length;
+        return { area, total: allInArea.length, freeCount, tables: visibleInArea };
+      })
+      .filter((g) => g.tables.length > 0);
+  }, [tables, filter, getTableMeta]);
+
+  const selectedTable = tables.find((t) => t.id === selectedTableId) || null;
+  const selectedMeta = selectedTable ? getTableMeta(selectedTable) : null;
+
+  const freeDestinationTables = useMemo(
+    () =>
+      tables
+        .filter(
+          (t) =>
+            t.id !== selectedTableId &&
+            getTableMeta(t).displayStatus === "available" &&
+            getTableMeta(t).tableOrders.length === 0
+        )
+        .sort(naturalCompareTable),
+    [tables, selectedTableId, getTableMeta]
+  );
+
+  const handleSetStatus = async (table: RestaurantTable, status: TableStatus) => {
+    const meta = getTableMeta(table);
+    if (status === "cleaning" && meta.hasUnpaidOrder) {
+      setError(`Cannot mark Table ${table.table_number} for cleaning while an order is unpaid.`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
       const supabase = createClient();
       const { error: err } = await supabase
         .from("restaurant_tables")
         .update({ status })
-        .eq("id", id);
+        .eq("id", table.id);
       if (err) throw err;
-      loadData();
+      setNotice(
+        status === "available"
+          ? `Table ${table.table_number} marked as free.`
+          : status === "cleaning"
+          ? `Table ${table.table_number} marked for cleaning.`
+          : `Table ${table.table_number} updated.`
+      );
+      await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update table");
+      setError(
+        e instanceof Error
+          ? e.message
+          : "You do not have permission to update this table."
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSeatGuests = async (table: RestaurantTable, reservation: Reservation) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const { error: rErr } = await supabase
+        .from("reservations")
+        .update({ status: "seated" })
+        .eq("id", reservation.id);
+      if (rErr) throw rErr;
+
+      const { error: tErr } = await supabase
+        .from("restaurant_tables")
+        .update({ status: "occupied" })
+        .eq("id", table.id);
+      if (tErr) {
+        await supabase
+          .from("reservations")
+          .update({ status: "confirmed" })
+          .eq("id", reservation.id);
+        throw tErr;
+      }
+
+      setNotice(`Seated ${reservation.customer_name} at Table ${table.table_number}.`);
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not seat guests.");
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleAddTable = async (e: React.FormEvent) => {
     e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
     try {
       const supabase = createClient();
       const { error: err } = await supabase.from("restaurant_tables").insert({
@@ -90,162 +341,691 @@ export default function TablesPage() {
       if (err) throw err;
       setAddOpen(false);
       setTableNumber("");
-      loadData();
+      setNotice(`Table ${tableNumber.trim().toUpperCase()} added.`);
+      await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add table");
+      setError(
+        e instanceof Error ? e.message : "Only Admin or Manager can add tables."
+      );
+    } finally {
+      setBusy(false);
     }
+  };
+
+  const handleMoveTable = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTable || !selectedMeta || !moveDestId) return;
+    if (selectedMeta.tableOrders.length === 0) return;
+
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+
+    const supabase = createClient();
+
+    try {
+      const { data, error: rpcErr } = await supabase.rpc("move_table_orders_atomic", {
+        p_from_table_id: selectedTable.id,
+        p_to_table_id: moveDestId,
+      });
+      if (rpcErr) throw rpcErr;
+
+      setMoveOpen(false);
+      setMoveDestId("");
+      setSelectedTableId(moveDestId);
+      setNotice(
+        `Moved ${data?.moved_orders ?? selectedMeta.tableOrders.length} order${
+          (data?.moved_orders ?? 1) === 1 ? "" : "s"
+        } from Table ${data?.from_table || selectedTable.table_number} to Table ${
+          data?.to_table || ""
+        }.`
+      );
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not move table.");
+      await loadData();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openTable = (tableId: string) => {
+    setSelectedTableId(tableId);
+    setMobileSheetOpen(true);
+  };
+
+  const renderDetailPanel = () => {
+    if (!selectedTable || !selectedMeta) {
+      return (
+        <div className="flex h-full min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.14] bg-white/70 p-6 text-center">
+          <p className="text-[15px] font-semibold text-[#181817]">Select a table</p>
+          <p className="mt-1 text-[13px] text-[#84817B]">
+            Tap any table card to view its order, reservation, or actions.
+          </p>
+        </div>
+      );
+    }
+
+    const {
+      displayStatus,
+      tableOrders,
+      hasUnpaidOrder,
+      combinedTotal,
+      combinedBalance,
+      imminentRes,
+      laterRes,
+    } = selectedMeta;
+    const primaryOrder = tableOrders[0] || null;
+
+    return (
+      <div className="flex flex-col rounded-2xl border border-black/[0.08] bg-white p-5 text-[#181817]">
+        <div className="flex items-start justify-between gap-3 border-b border-black/[0.08] pb-4">
+          <div>
+            <div className="flex items-baseline gap-2.5">
+              <h2 className="text-[28px] font-semibold leading-none text-[#181817]">
+                {selectedTable.table_number}
+              </h2>
+              <span className="text-[13px] text-[#84817B]">
+                {selectedTable.section} · {selectedTable.capacity} seats
+              </span>
+            </div>
+            <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#595753]">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  displayStatus === "available"
+                    ? "bg-emerald-600"
+                    : displayStatus === "occupied"
+                    ? "bg-[#C9331A]"
+                    : displayStatus === "reserved"
+                    ? "bg-amber-500"
+                    : "bg-sky-600"
+                }`}
+              />
+              <span className="capitalize">
+                {displayStatus === "available" ? "Free" : displayStatus}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setMobileSheetOpen(false)}
+            aria-label="Close table details"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#595753] hover:bg-[#F1F0EC] lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-4">
+          {displayStatus === "occupied" && tableOrders.length > 0 && (
+            <>
+              <div className="space-y-3">
+                {tableOrders.map((order) => {
+                  const activeItems = getActiveItems(order);
+                  return (
+                    <div
+                      key={order.id}
+                      className="rounded-xl border border-black/[0.07] bg-[#F7F7F5] p-3.5"
+                    >
+                      <div className="flex items-baseline justify-between gap-2">
+                        <Link
+                          href={`/orders/${order.id}`}
+                          className="font-semibold text-[#C9331A] hover:underline"
+                        >
+                          #{order.order_number}
+                        </Link>
+                        <span className="text-[12px] text-[#595753]">
+                          {getOrderStateLabel(order)}
+                          {nowMs ? ` · ${formatTimeSeated(order.created_at, nowMs)}` : ""}
+                        </span>
+                      </div>
+
+                      {activeItems.length > 0 && (
+                        <ul className="mt-2.5 space-y-1.5 border-t border-black/[0.07] pt-2.5 text-[13px]">
+                          {activeItems.map((item) => (
+                            <li key={item.id} className="flex justify-between gap-2">
+                              <span className="text-[#181817]">
+                                <span className="font-semibold tabular-nums">
+                                  {item.quantity}×
+                                </span>{" "}
+                                {item.item_name_snapshot}
+                                {item.variant_name_snapshot
+                                  ? ` · ${item.variant_name_snapshot}`
+                                  : ""}
+                              </span>
+                              <span className="shrink-0 tabular-nums text-[#595753]">
+                                {formatPKR(item.line_subtotal)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <div className="mt-2 flex justify-between border-t border-black/[0.07] pt-2 text-[12px] text-[#595753]">
+                        <span>Balance due</span>
+                        <span className="font-semibold tabular-nums text-[#181817]">
+                          {formatPKR(order.balance_due)}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-baseline justify-between border-t border-black/[0.08] pt-3">
+                <span className="text-[13px] text-[#595753]">
+                  {tableOrders.length > 1 ? "Combined total" : "Total bill"}
+                </span>
+                <div className="text-right">
+                  <div className="text-[22px] font-semibold tabular-nums text-[#181817]">
+                    {formatPKR(combinedTotal)}
+                  </div>
+                  {combinedBalance > 0 && (
+                    <div className="text-[12px] font-medium tabular-nums text-amber-800">
+                      {formatPKR(combinedBalance)} unpaid
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          {displayStatus === "occupied" && tableOrders.length === 0 && (
+            <div className="rounded-xl border border-black/[0.07] bg-[#F7F7F5] p-4 text-[13px] text-[#595753]">
+              No active order linked to this table.
+            </div>
+          )}
+
+          {displayStatus === "reserved" && imminentRes && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-[13px]">
+              <div className="font-semibold text-amber-950">
+                {imminentRes.customer_name}
+              </div>
+              <div className="mt-1 text-amber-900">
+                {formatReservationTime(imminentRes.start_time)} · {imminentRes.guests_count} guests
+              </div>
+              <div className="mt-0.5 text-[12px] text-amber-800">
+                {imminentRes.customer_phone}
+              </div>
+              {imminentRes.notes && (
+                <div className="mt-2 text-[12px] text-amber-900">{imminentRes.notes}</div>
+              )}
+            </div>
+          )}
+
+          {laterRes && displayStatus !== "reserved" && (
+            <div className="rounded-xl border border-black/[0.07] bg-[#F7F7F5] px-3.5 py-2.5 text-[12px] text-[#595753]">
+              Upcoming booking: {laterRes.reservation_date} at{" "}
+              {formatReservationTime(laterRes.start_time)} ({laterRes.customer_name})
+            </div>
+          )}
+
+          {displayStatus === "cleaning" && (
+            <p className="text-[13px] text-[#595753]">
+              Mark this table free once it is wiped down and ready for guests.
+            </p>
+          )}
+        </div>
+
+        <div className="mt-5 space-y-2">
+          {displayStatus === "available" && (
+            <Link
+              href={`/orders/new?type=dine_in&tableId=${selectedTable.id}`}
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#C9331A] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#AE2912] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9331A]/40"
+            >
+              Take order
+            </Link>
+          )}
+
+          {displayStatus === "occupied" && tableOrders.length > 0 && primaryOrder && (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href={`/orders/${primaryOrder.id}`}
+                  className="flex min-h-[44px] items-center justify-center rounded-xl bg-[#C9331A] px-3 text-[13px] font-semibold text-white hover:bg-[#AE2912]"
+                >
+                  Take payment
+                </Link>
+                <Link
+                  href={`/orders/${primaryOrder.id}`}
+                  className="flex min-h-[44px] items-center justify-center rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                >
+                  Add items
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  href={`/orders/${primaryOrder.id}/receipt`}
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                >
+                  <Printer className="h-4 w-4 text-[#595753]" strokeWidth={1.6} />
+                  Print bill
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoveDestId(freeDestinationTables[0]?.id || "");
+                    setMoveOpen(true);
+                  }}
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                >
+                  <ArrowRightLeft className="h-4 w-4 text-[#595753]" strokeWidth={1.6} />
+                  Move table
+                </button>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy || hasUnpaidOrder}
+                onClick={() => handleSetStatus(selectedTable, "cleaning")}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817] transition-colors hover:bg-[#F7F7F5] disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                Mark for cleaning
+              </button>
+              {hasUnpaidOrder && (
+                <p className="text-center text-[12px] text-amber-800">
+                  Unpaid order — settle payment before cleaning.
+                </p>
+              )}
+            </>
+          )}
+
+          {displayStatus === "occupied" && tableOrders.length === 0 && (
+            <>
+              <Link
+                href={`/orders/new?type=dine_in&tableId=${selectedTable.id}`}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#C9331A] px-4 text-[14px] font-semibold text-white hover:bg-[#AE2912]"
+              >
+                Take order
+              </Link>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleSetStatus(selectedTable, "available")}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5] disabled:opacity-50"
+              >
+                Mark as free
+              </button>
+            </>
+          )}
+
+          {displayStatus === "reserved" && imminentRes && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleSeatGuests(selectedTable, imminentRes)}
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#C9331A] px-4 text-[14px] font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+            >
+              Seat guests
+            </button>
+          )}
+
+          {displayStatus === "cleaning" && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleSetStatus(selectedTable, "available")}
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-[14px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+            >
+              Mark as free
+            </button>
+          )}
+        </div>
+      </div>
+    );
   };
 
   return (
     <AppShell
       title="Tables"
-      subtitle={`Available tables ${tables.filter((t) => t.status === "available").length} / ${tables.length}`}
+      subtitle={`${counts.available} of ${counts.all} free`}
+      hideNewOrderButton
       actions={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-semibold text-[#181817]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            <RefreshCw className="h-4 w-4 text-[#595753]" strokeWidth={1.6} />
+            <span className="hidden sm:inline">Refresh</span>
           </button>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
           >
-            <Plus className="h-4 w-4" /> Add Table
+            <Plus className="h-4 w-4 text-[#595753]" strokeWidth={1.7} />
+            Add Table
           </button>
+          <Link
+            href="/orders/new?type=dine_in"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#C9331A] px-4 text-[13px] font-semibold text-white hover:bg-[#AE2912]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            New order
+          </Link>
         </div>
       }
     >
       {!isConfigured && <SetupBanner />}
-      {error && <div className="mb-4"><ErrorBanner message={error} onRetry={loadData} /></div>}
 
-      {/* Legend */}
-      <div className="mb-4 flex flex-wrap gap-3 text-xs">
-        {(["available", "reserved", "occupied", "cleaning"] as const).map((st) => (
-          <div key={st} className="flex items-center gap-2 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5">
-            <StatusBadge status={st} />
-            <span className="font-semibold text-[#181817]">
-              {tables.filter((t) => t.status === st).length}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {loading ? (
-        <LoadingState />
-      ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {tables.map((table) => {
-            const activeOrder = activeOrders.find((o) => o.table_id === table.id);
-            return (
-              <div
-                key={table.id}
-                className={`flex flex-col justify-between rounded-2xl border p-4 transition ${TABLE_CARD_STYLE[table.status]}`}
-              >
-                <div>
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <div className="text-lg font-semibold text-[#181817]">{table.table_number}</div>
-                      <div className="text-xs text-[#84817B]">{table.section}</div>
-                    </div>
-                    <StatusBadge status={table.status} />
-                  </div>
-                  <div className="mt-2 flex items-center gap-1.5 text-xs text-[#595753]">
-                    <Users className="h-3.5 w-3.5" /> {table.capacity} seats
-                  </div>
-                  {activeOrder && (
-                    <div className="mt-2 rounded-xl bg-white/80 p-2 text-xs">
-                      <Link
-                        href={`/orders/${activeOrder.id}`}
-                        className="font-semibold text-[#C9331A] hover:underline"
-                      >
-                        Order #{activeOrder.order_number}
-                      </Link>
-                      <div className="text-[11px] text-[#84817B]">
-                        Status: {activeOrder.status}
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {table.status === "available" || table.status === "reserved" ? (
-                    <Link
-                      href={`/orders/new?type=dine_in&tableId=${table.id}`}
-                      className="rounded-lg bg-[#C9331A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#AE2912]"
-                    >
-                      Take order
-                    </Link>
-                  ) : null}
-                  {table.status === "occupied" && (
-                    <button
-                      type="button"
-                      onClick={() => setStatus(table.id, "cleaning")}
-                      className="rounded-lg border border-sky-300 bg-white px-3 py-2 text-xs font-semibold text-sky-800 hover:bg-sky-50"
-                    >
-                      Mark for cleaning
-                    </button>
-                  )}
-                  {table.status === "cleaning" && (
-                    <button
-                      type="button"
-                      onClick={() => setStatus(table.id, "available")}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-                    >
-                      <Sparkles className="h-3.5 w-3.5" /> Mark as free
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-800"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={loadData}
+            className="min-h-[36px] rounded-lg border border-rose-300 bg-white px-3 text-[12px] font-medium text-rose-800 hover:bg-rose-100"
+          >
+            Retry
+          </button>
         </div>
       )}
 
-      <Modal open={addOpen} title="Add Restaurant Table" onClose={() => setAddOpen(false)}>
-        <form onSubmit={handleAddTable} className="space-y-3 text-xs">
-          <div>
-            <label className="mb-1 block font-semibold">Table Number *</label>
-            <input
-              required
-              value={tableNumber}
-              onChange={(e) => setTableNumber(e.target.value)}
-              placeholder="e.g. T7 or VIP2"
-              className="w-full rounded-xl border border-black/[0.08] px-3 py-2"
-            />
-          </div>
-          <div>
-            <label className="mb-1 block font-semibold">Section</label>
-            <select
-              value={section}
-              onChange={(e) => setSection(e.target.value)}
-              className="w-full rounded-xl border border-black/[0.08] px-3 py-2"
+      {notice && (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] font-medium text-emerald-800">
+          {notice}
+        </div>
+      )}
+
+      {/* Filter chips with live counts */}
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        {([
+          { key: "all", label: "All", count: counts.all },
+          { key: "available", label: "Free", count: counts.available },
+          { key: "occupied", label: "Occupied", count: counts.occupied },
+          { key: "reserved", label: "Reserved", count: counts.reserved },
+          { key: "cleaning", label: "Cleaning", count: counts.cleaning },
+        ] as const).map((chip) => {
+          const active = filter === chip.key;
+          return (
+            <button
+              key={chip.key}
+              type="button"
+              onClick={() => setFilter(chip.key)}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9331A]/30 ${
+                active
+                  ? "border-[#181817] bg-[#181817] text-white"
+                  : "border-black/[0.08] bg-white text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817]"
+              }`}
             >
-              <option>Main Hall</option>
-              <option>Family Hall</option>
-              <option>Outdoor Patio</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block font-semibold">Seating Capacity</label>
-            <input
-              type="number"
-              min="1"
-              max="30"
-              value={capacity}
-              onChange={(e) => setCapacity(Number(e.target.value))}
-              className="w-full rounded-xl border border-black/[0.08] px-3 py-2"
+              <span>{chip.label}</span>
+              <span
+                className={`tabular-nums ${
+                  active ? "text-white/75" : "text-[#84817B]"
+                }`}
+              >
+                {chip.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <div
+              key={n}
+              className="h-[128px] animate-pulse rounded-2xl border border-black/[0.08] bg-white"
             />
+          ))}
+        </div>
+      ) : groupedAreas.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-black/[0.15] bg-white p-10 text-center">
+          <p className="text-[16px] font-semibold text-[#181817]">
+            No tables match this filter
+          </p>
+          <p className="mt-1 text-[13px] text-[#84817B]">
+            Try switching back to All to see the full floor plan.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="space-y-7">
+            {groupedAreas.map((group) => (
+              <section key={group.area}>
+                <div className="mb-3 flex items-baseline justify-between border-b border-black/[0.08] pb-2">
+                  <h2 className="text-[18px] font-semibold text-[#181817]">
+                    {group.area}
+                  </h2>
+                  <span className="text-[13px] text-[#84817B]">
+                    {group.freeCount} of {group.total} free
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+                  {group.tables.map((table) => {
+                    const meta = getTableMeta(table);
+                    const isSelected = selectedTableId === table.id;
+                    const primaryOrder = meta.tableOrders[0] || null;
+
+                    const cardClass =
+                      meta.displayStatus === "occupied"
+                        ? "border-rose-200 bg-rose-50/60"
+                        : meta.displayStatus === "reserved"
+                        ? "border-amber-400 bg-amber-50/50"
+                        : meta.displayStatus === "cleaning"
+                        ? "border-sky-200 bg-sky-50/60"
+                        : "border-black/[0.08] bg-white";
+
+                    return (
+                      <button
+                        key={table.id}
+                        type="button"
+                        onClick={() => openTable(table.id)}
+                        className={`flex min-h-[124px] w-full flex-col justify-between rounded-2xl border p-4 text-left transition-colors hover:border-[#C9331A]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9331A]/40 ${cardClass} ${
+                          isSelected ? "ring-2 ring-[#C9331A]" : ""
+                        }`}
+                      >
+                        <div className="flex w-full items-start justify-between gap-2">
+                          <span className="text-[22px] font-semibold leading-none text-[#181817]">
+                            {table.table_number}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-[12px] text-[#84817B]">
+                            <Users className="h-3.5 w-3.5" strokeWidth={1.6} />
+                            {table.capacity}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 space-y-1">
+                          <div
+                            className={`text-[12px] font-semibold ${
+                              meta.displayStatus === "available"
+                                ? "text-emerald-700"
+                                : meta.displayStatus === "occupied"
+                                ? "text-rose-700"
+                                : meta.displayStatus === "reserved"
+                                ? "text-amber-800"
+                                : "text-sky-700"
+                            }`}
+                          >
+                            {meta.displayStatus === "available"
+                              ? "Free"
+                              : meta.displayStatus === "occupied"
+                              ? primaryOrder
+                                ? `Occupied · ${getOrderStateLabel(primaryOrder)}`
+                                : "Occupied · No active order"
+                              : meta.displayStatus === "reserved"
+                              ? `Reserved · ${
+                                  meta.imminentRes
+                                    ? formatReservationTime(meta.imminentRes.start_time)
+                                    : ""
+                                }`
+                              : "Cleaning"}
+                          </div>
+
+                          {meta.displayStatus === "occupied" && primaryOrder && (
+                            <div className="flex items-baseline justify-between gap-1 text-[12px] tabular-nums">
+                              <span className="font-semibold text-[#181817]">
+                                {formatPKR(meta.combinedTotal)}
+                              </span>
+                              {nowMs && (
+                                <span className="text-[#595753]">
+                                  {formatTimeSeated(primaryOrder.created_at, nowMs)}
+                                </span>
+                              )}
+                            </div>
+                          )}
+
+                          {meta.laterRes && meta.displayStatus !== "reserved" && (
+                            <div className="truncate text-[11px] text-[#84817B]">
+                              Booked {meta.laterRes.reservation_date}{" "}
+                              {formatReservationTime(meta.laterRes.start_time)}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
           </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white">Create Table</button>
+
+          <aside className="hidden lg:block">
+            <div className="sticky top-[84px]">{renderDetailPanel()}</div>
+          </aside>
+        </div>
+      )}
+
+      {/* Tablet / Phone bottom sheet */}
+      {mobileSheetOpen && selectedTable && (
+        <div className="fixed inset-0 z-50 flex items-end lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/35"
+            onClick={() => setMobileSheetOpen(false)}
+          />
+          <div className="relative z-10 max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl">
+            {renderDetailPanel()}
           </div>
-        </form>
-      </Modal>
+        </div>
+      )}
+
+      {/* Add Table Modal */}
+      {addOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/35" onClick={() => setAddOpen(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-[#181817] shadow-xl">
+            <h2 className="text-[18px] font-semibold">Add table</h2>
+            <form onSubmit={handleAddTable} className="mt-4 space-y-3 text-[13px]">
+              <div>
+                <label className="mb-1 block font-medium text-[#595753]">Table number</label>
+                <input
+                  required
+                  value={tableNumber}
+                  onChange={(e) => setTableNumber(e.target.value)}
+                  placeholder="e.g. T7 or VIP2"
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#595753]">Area</label>
+                <select
+                  value={section}
+                  onChange={(e) => setSection(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                >
+                  <option>Main Hall</option>
+                  <option>Family Hall</option>
+                  <option>Outdoor Patio</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-[#595753]">Seats</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="30"
+                  value={capacity}
+                  onChange={(e) => setCapacity(Number(e.target.value))}
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="min-h-[44px] rounded-xl bg-[#C9331A] px-5 font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+                >
+                  Create table
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Move Table Modal */}
+      {moveOpen && selectedTable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="fixed inset-0 bg-black/35" onClick={() => setMoveOpen(false)} />
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-[#181817] shadow-xl">
+            <h2 className="text-[18px] font-semibold">
+              Move Table {selectedTable.table_number}
+            </h2>
+            <p className="mt-1 text-[13px] text-[#84817B]">
+              Choose a free table to move {selectedMeta?.tableOrders.length || 0} active order(s).
+            </p>
+            {freeDestinationTables.length === 0 ? (
+              <div className="mt-4 space-y-4">
+                <p className="rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-4 text-[13px] text-[#595753]">
+                  No free tables available right now.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setMoveOpen(false)}
+                  className="min-h-[44px] w-full rounded-xl border border-black/[0.1] font-medium"
+                >
+                  Close
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleMoveTable} className="mt-4 space-y-3 text-[13px]">
+                <select
+                  required
+                  value={moveDestId}
+                  onChange={(e) => setMoveDestId(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                >
+                  {freeDestinationTables.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.table_number} · {t.section} ({t.capacity} seats)
+                    </option>
+                  ))}
+                </select>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setMoveOpen(false)}
+                    className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy || !moveDestId}
+                    className="min-h-[44px] rounded-xl bg-[#C9331A] px-5 font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+                  >
+                    {busy ? "Moving..." : "Move order"}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

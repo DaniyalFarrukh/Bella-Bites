@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { convertQuantity, getCompatibleUnits } from "@/lib/domain/units";
 import { formatPKR } from "@/lib/domain/calculations";
+import { getKarachiDateKey } from "@/lib/domain/workflows";
 import type { Ingredient, Supplier, UnitCode } from "@/types/database";
 
 export default function StockReceivingPage() {
@@ -17,6 +18,7 @@ export default function StockReceivingPage() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(isConfigured);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -30,7 +32,7 @@ export default function StockReceivingPage() {
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
-    setPurchaseDate(new Date().toISOString().slice(0, 10));
+    setPurchaseDate(getKarachiDateKey());
   }, []);
 
   const loadData = useCallback(async () => {
@@ -67,7 +69,8 @@ export default function StockReceivingPage() {
 
   const handleReceive = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedIng) return;
+    if (!selectedIng || submitting) return;
+    setSubmitting(true);
     try {
       setError(null);
       setNotice(null);
@@ -77,63 +80,40 @@ export default function StockReceivingPage() {
       } = await supabase.auth.getUser();
 
       const baseQty = convertQuantity(Number(qty), unitCode, selectedIng.base_unit_code);
-      const newStock = Number(selectedIng.current_quantity) + baseQty;
-      const costPerBase = baseQty > 0 ? totalCost / baseQty : Number(selectedIng.cost_per_base_unit);
+      const poNumber = `PO-${Date.now().toString().slice(-6)}`;
 
-      // Create purchase record + receive atomically
-      const poNumber = `PO-${Math.floor(1000 + Math.random() * 9000)}`;
       const { data: purchase, error: pErr } = await supabase
         .from("purchases")
         .insert({
           purchase_number: poNumber,
           supplier_id: supplierId || null,
           reference_no: referenceNo.trim() || null,
-          status: "received",
+          status: "draft",
           purchase_date: purchaseDate,
           total_amount: totalCost,
           notes: notes.trim() || null,
           created_by: user?.id || null,
-          received_by: user?.id || null,
-          received_at: new Date().toISOString(),
         })
         .select("*")
         .single();
       if (pErr) throw pErr;
 
-      await supabase.from("purchase_items").insert({
+      const { error: itemErr } = await supabase.from("purchase_items").insert({
         purchase_id: purchase.id,
         ingredient_id: selectedIng.id,
         ordered_quantity: Number(qty),
-        received_quantity: Number(qty),
+        received_quantity: 0,
         unit_code: unitCode,
         unit_cost: Number(unitCost),
         total_cost: totalCost,
       });
+      if (itemErr) throw itemErr;
 
-      await supabase
-        .from("ingredients")
-        .update({
-          current_quantity: newStock,
-          cost_per_base_unit: costPerBase,
-          last_purchase_cost: Number(unitCost),
-          last_received_at: new Date().toISOString(),
-        })
-        .eq("id", selectedIng.id);
-
-      await supabase.from("stock_movements").insert({
-        ingredient_id: selectedIng.id,
-        movement_type: "purchase",
-        previous_quantity: selectedIng.current_quantity,
-        movement_quantity: baseQty,
-        resulting_quantity: newStock,
-        unit_code: selectedIng.base_unit_code,
-        unit_cost: costPerBase,
-        total_cost: totalCost,
-        reference_type: "purchase",
-        reference_id: purchase.id,
-        reason: `Received ${qty} ${unitCode} (${baseQty} ${selectedIng.base_unit_code}) — Ref: ${referenceNo || poNumber}`,
-        performed_by: user?.id || null,
+      const { error: rpcErr } = await supabase.rpc("receive_purchase", {
+        p_purchase_id: purchase.id,
+        p_notes: notes.trim() || null,
       });
+      if (rpcErr) throw rpcErr;
 
       setNotice(
         `Received ${qty} ${unitCode} of ${selectedIng.name} (stored as +${baseQty.toLocaleString("en-PK")} ${selectedIng.base_unit_code}). Total: ${formatPKR(totalCost)}.`
@@ -143,6 +123,8 @@ export default function StockReceivingPage() {
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to receive stock");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -247,9 +229,11 @@ export default function StockReceivingPage() {
 
           <button
             type="submit"
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C9331A] py-2.5 text-sm font-semibold text-white hover:bg-[#AE2912]"
+            disabled={submitting}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#C9331A] py-2.5 text-sm font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
           >
-            <ArrowDownToLine className="h-4 w-4" /> Record Received Stock &amp; Update Ledger
+            <ArrowDownToLine className="h-4 w-4" />{" "}
+            {submitting ? "Receiving stock..." : "Record Received Stock & Update Ledger"}
           </button>
         </form>
       )}

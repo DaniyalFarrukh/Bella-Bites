@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
 import { StatusBadge } from "@/components/StatusBadge";
-import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -32,6 +32,8 @@ export default function WastagePage() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(isConfigured);
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -67,70 +69,50 @@ export default function WastagePage() {
     loadData();
   }, [loadData]);
 
-  const handleRecord = async (e: React.FormEvent) => {
+  const handleRecord = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!targetId) return;
+    setConfirmOpen(true);
+  };
+
+  const executeRecord = async () => {
+    if (submitting) return;
+    setSubmitting(true);
     try {
       setError(null);
       setNotice(null);
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
       const quantity = Number(qty);
+
+      const { error: rpcErr } = await supabase.rpc("record_wastage_atomic", {
+        p_source_type: sourceType,
+        p_ingredient_id: sourceType === "ingredient" ? targetId : null,
+        p_menu_item_id: sourceType === "prepared_item" ? targetId : null,
+        p_quantity: quantity,
+        p_reason: reason,
+        p_notes: notes.trim() || null,
+      });
+      if (rpcErr) throw rpcErr;
 
       if (sourceType === "ingredient") {
         const ing = ingredients.find((i) => i.id === targetId);
-        if (!ing) throw new Error("Select an ingredient");
-        const estCost = quantity * Number(ing.cost_per_base_unit);
-        const newQty = Math.max(0, Number(ing.current_quantity) - quantity);
-
-        await supabase.from("wastage_records").insert({
-          source_type: "ingredient",
-          ingredient_id: ing.id,
-          quantity,
-          unit_code: ing.base_unit_code,
-          estimated_cost: estCost,
-          reason,
-          notes: notes.trim() || null,
-          inventory_deducted: true,
-          recorded_by: user?.id || null,
-        });
-
-        await supabase.from("ingredients").update({ current_quantity: newQty }).eq("id", ing.id);
-        await supabase.from("stock_movements").insert({
-          ingredient_id: ing.id,
-          movement_type: "wastage",
-          previous_quantity: ing.current_quantity,
-          movement_quantity: -quantity,
-          resulting_quantity: newQty,
-          unit_code: ing.base_unit_code,
-          unit_cost: ing.cost_per_base_unit,
-          total_cost: estCost,
-          reference_type: "wastage",
-          reason: `Wastage (${reason.replace("_", " ")}): ${notes || ing.name}`,
-          performed_by: user?.id || null,
-        });
-        setNotice(`Recorded ${quantity} ${ing.base_unit_code} ingredient wastage and deducted from stock.`);
+        setNotice(
+          `Recorded ${quantity} ${ing?.base_unit_code || ""} ingredient wastage and deducted from stock.`
+        );
       } else {
-        // Prepared item wastage: NEVER deducts raw ingredients twice!
         const item = menuItems.find((m) => m.id === targetId);
-        if (!item) throw new Error("Select a prepared menu item");
-        await supabase.from("wastage_records").insert({
-          source_type: "prepared_item",
-          menu_item_id: item.id,
-          quantity,
-          estimated_cost: quantity * Number(item.base_price) * 0.35,
-          reason,
-          notes: notes.trim() || "Prepared food discarded — raw ingredients already deducted during prep",
-          inventory_deducted: false,
-          recorded_by: user?.id || null,
-        });
-        setNotice(`Recorded ${quantity}x ${item.name} prepared food wastage (no duplicate stock deduction).`);
+        setNotice(
+          `Recorded ${quantity}x ${item?.name || "item"} prepared food wastage (no duplicate stock deduction).`
+        );
       }
+      setConfirmOpen(false);
       setNotes("");
       loadData();
     } catch (e) {
+      setConfirmOpen(false);
       setError(e instanceof Error ? e.message : "Failed to record wastage");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -218,6 +200,43 @@ export default function WastagePage() {
           </table>
         </div>
       )}
+
+      <Modal
+        open={confirmOpen}
+        title="Confirm wastage entry?"
+        onClose={() => setConfirmOpen(false)}
+      >
+        <div className="space-y-4 text-[13px]">
+          <p className="text-[#595753]">
+            {sourceType === "ingredient"
+              ? `This will deduct ${qty} ${
+                  ingredients.find((i) => i.id === targetId)?.base_unit_code || ""
+                } of ${
+                  ingredients.find((i) => i.id === targetId)?.name || "this ingredient"
+                } from live stock and log a wastage movement.`
+              : `This will log ${qty}× ${
+                  menuItems.find((m) => m.id === targetId)?.name || "this item"
+                } as prepared food wastage without deducting raw ingredients twice.`}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(false)}
+              className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={executeRecord}
+              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+            >
+              {submitting ? "Saving..." : "Confirm wastage"}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </AppShell>
   );
 }

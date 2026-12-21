@@ -58,6 +58,7 @@ export default function PaymentsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [viewTab, setViewTab] = useState<ViewTab>("pending");
   const [methodFilter, setMethodFilter] = useState<"all" | PaymentMethod>("all");
+  const [orderTypeFilter, setOrderTypeFilter] = useState<"all" | "delivery" | "dine_in" | "takeaway">("all");
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     payment: Payment;
@@ -80,11 +81,7 @@ export default function PaymentsPage() {
         .order("paid_at", { ascending: false })
         .limit(300);
       if (err) throw err;
-      // Delivery & finance tab shows delivery order payments only
-      const deliveryOnly = ((data || []) as PaymentWithItems[]).filter(
-        (p) => p.orders?.order_type === "delivery"
-      );
-      setPayments(deliveryOnly);
+      setPayments((data || []) as PaymentWithItems[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load payments. Try again.");
     } finally {
@@ -156,6 +153,7 @@ export default function PaymentsPage() {
   const filtered = payments.filter((p) => {
     if (viewTab === "pending" && p.status !== "pending_verification") return false;
     if (methodFilter !== "all" && p.payment_method !== methodFilter) return false;
+    if (orderTypeFilter !== "all" && p.orders?.order_type !== orderTypeFilter) return false;
     return true;
   });
 
@@ -303,17 +301,33 @@ export default function PaymentsPage() {
           </button>
         </div>
 
-        <select
-          value={methodFilter}
-          onChange={(e) => setMethodFilter(e.target.value as "all" | PaymentMethod)}
-          className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817]"
-        >
-          <option value="all">All methods</option>
-          <option value="easypaisa">Easypaisa</option>
-          <option value="jazzcash">JazzCash</option>
-          <option value="cash">Cash</option>
-          <option value="bank_transfer">Bank transfer</option>
-        </select>
+        <div className="flex items-center gap-2">
+          <select
+            value={orderTypeFilter}
+            onChange={(e) =>
+              setOrderTypeFilter(e.target.value as "all" | "delivery" | "dine_in" | "takeaway")
+            }
+            aria-label="Filter by order type"
+            className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817]"
+          >
+            <option value="all">All order types</option>
+            <option value="delivery">Delivery</option>
+            <option value="dine_in">Dine-in</option>
+            <option value="takeaway">Takeaway</option>
+          </select>
+          <select
+            value={methodFilter}
+            onChange={(e) => setMethodFilter(e.target.value as "all" | PaymentMethod)}
+            aria-label="Filter by payment method"
+            className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817]"
+          >
+            <option value="all">All methods</option>
+            <option value="easypaisa">Easypaisa</option>
+            <option value="jazzcash">JazzCash</option>
+            <option value="cash">Cash</option>
+            <option value="bank_transfer">Bank transfer</option>
+          </select>
+        </div>
       </div>
 
       {loading ? (

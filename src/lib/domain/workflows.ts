@@ -64,13 +64,28 @@ export function buildWhatsAppDraftUrl(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
+export function getKarachiDateKey(input: Date | string = new Date()): string {
+  const d = typeof input === "string" ? new Date(input) : input;
+  if (isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
 export function buildCsvContent(
   headers: string[],
   rows: Array<Array<string | number | boolean | null | undefined>>
 ): string {
   const escape = (val: string | number | boolean | null | undefined) => {
-    const str = String(val ?? "");
-    if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    let str = String(val ?? "");
+    // Mitigate CSV formula injection (Excel / LibreOffice DDE)
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    if (str.includes(",") || str.includes('"') || str.includes("\n") || str.includes("\r")) {
       return `"${str.replace(/"/g, '""')}"`;
     }
     return str;

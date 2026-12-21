@@ -23,6 +23,7 @@ export default function RidersPage() {
   const [loading, setLoading] = useState(isConfigured);
   const [error, setError] = useState<string | null>(null);
   const [busyRiderId, setBusyRiderId] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
 
   const [fullName, setFullName] = useState("");
@@ -69,10 +70,10 @@ export default function RidersPage() {
     setError(null);
     try {
       const supabase = createClient();
-      const { error: err } = await supabase
-        .from("riders")
-        .update({ availability: "available" })
-        .eq("id", rider.id);
+      const { error: err } = await supabase.rpc("set_rider_availability_atomic", {
+        p_rider_id: rider.id,
+        p_availability: "available",
+      });
       if (err) throw err;
       loadData();
     } catch (e) {
@@ -84,6 +85,7 @@ export default function RidersPage() {
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
       const supabase = createClient();
       const { error: err } = await supabase.from("riders").insert({
@@ -100,6 +102,8 @@ export default function RidersPage() {
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add rider. Try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -254,9 +258,10 @@ export default function RidersPage() {
             </button>
             <button
               type="submit"
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912]"
+              disabled={submitting}
+              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
             >
-              Save rider
+              {submitting ? "Saving..." : "Save rider"}
             </button>
           </div>
         </form>

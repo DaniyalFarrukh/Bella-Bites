@@ -8,8 +8,10 @@ import {
   evaluateRiderSettlement,
 } from "@/lib/domain/calculations";
 import {
+  buildCsvContent,
   canTransitionOrderStatus,
   generatePaymentReminderMessage,
+  getKarachiDateKey,
   hasOverlappingReservation,
 } from "@/lib/domain/workflows";
 import { getPaymentGatewayAdapter } from "@/lib/payments/gateway";
@@ -151,5 +153,18 @@ describe("Payments, Manual Verification & Rider Settlements", () => {
     });
     expect(resp.mode).toBe("manual_required");
     expect(resp.verified).toBe(false);
+  });
+
+  it("neutralizes CSV formula injection payloads and formats Asia/Karachi dates", () => {
+    const csv = buildCsvContent(
+      ["Customer", "Ref"],
+      [["=HYPERLINK(\"http://evil.example\")", "+1234"], ["Normal Name", "JC-101"]]
+    );
+    expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
+    expect(csv).toContain("'+1234");
+    expect(csv).toContain("Normal Name,JC-101");
+
+    // 2026-12-21T20:00:00Z is 2026-12-22 01:00 AM in Asia/Karachi (UTC+5)
+    expect(getKarachiDateKey("2026-12-21T20:00:00Z")).toBe("2026-12-22");
   });
 });

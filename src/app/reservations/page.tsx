@@ -8,7 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
-import { hasOverlappingReservation } from "@/lib/domain/workflows";
+import { getKarachiDateKey, hasOverlappingReservation } from "@/lib/domain/workflows";
 import type { Reservation, ReservationStatus, RestaurantTable } from "@/types/database";
 
 export default function ReservationsPage() {
@@ -16,6 +16,7 @@ export default function ReservationsPage() {
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [loading, setLoading] = useState(isConfigured);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -26,7 +27,7 @@ export default function ReservationsPage() {
   const [startTime, setStartTime] = useState("19:30");
 
   useEffect(() => {
-    setReservationDate(new Date().toISOString().slice(0, 10));
+    setReservationDate(getKarachiDateKey());
   }, []);
   const [durationMinutes, setDurationMinutes] = useState(90);
   const [guestsCount, setGuestsCount] = useState(4);
@@ -86,12 +87,13 @@ export default function ReservationsPage() {
       return;
     }
 
+    setBusy(true);
     try {
       const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const code = `RES-${Math.floor(200 + Math.random() * 799)}`;
+      const code = `RES-${Date.now().toString().slice(-5)}`;
       const { error: err } = await supabase.from("reservations").insert({
         reservation_code: code,
         table_id: tableId,
@@ -109,7 +111,20 @@ export default function ReservationsPage() {
       });
       if (err) throw err;
 
-      await supabase.from("restaurant_tables").update({ status: "reserved" }).eq("id", tableId);
+      // Only mark table reserved if booking is within 2 hours today AND table is currently free
+      const nowMs = Date.now();
+      const withinTwoHours =
+        reservationDate === getKarachiDateKey() &&
+        startsAt.getTime() - nowMs <= 2 * 60 * 60 * 1000 &&
+        nowMs <= endsAt.getTime();
+      if (withinTwoHours) {
+        await supabase
+          .from("restaurant_tables")
+          .update({ status: "reserved" })
+          .eq("id", tableId)
+          .eq("status", "available");
+      }
+
       setCreateOpen(false);
       setCustomerName("");
       setCustomerPhone("");
@@ -118,10 +133,13 @@ export default function ReservationsPage() {
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save reservation");
+    } finally {
+      setBusy(false);
     }
   };
 
   const updateStatus = async (res: Reservation, status: ReservationStatus) => {
+    setBusy(true);
     try {
       const supabase = createClient();
       const { error: err } = await supabase.from("reservations").update({ status }).eq("id", res.id);
@@ -129,11 +147,18 @@ export default function ReservationsPage() {
       if (status === "seated") {
         await supabase.from("restaurant_tables").update({ status: "occupied" }).eq("id", res.table_id);
       } else if (status === "cancelled" || status === "no_show") {
-        await supabase.from("restaurant_tables").update({ status: "available" }).eq("id", res.table_id);
+        // Only release if currently marked reserved (never overwrite occupied/cleaning!)
+        await supabase
+          .from("restaurant_tables")
+          .update({ status: "available" })
+          .eq("id", res.table_id)
+          .eq("status", "reserved");
       }
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to update reservation");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -285,7 +310,7 @@ export default function ReservationsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white">Confirm Reservation</button>
+            <button type="submit" disabled={busy} className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Saving..." : "Confirm Reservation"}</button>
           </div>
         </form>
       </Modal>

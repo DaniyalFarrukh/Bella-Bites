@@ -6,12 +6,19 @@ import { AlertCircle, Loader2, MapPin, Phone } from "lucide-react";
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next") || "/";
+  const rawNext = searchParams.get("next") || "/";
+  const nextPath =
+    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
+      ? rawNext
+      : "/";
+  const disabledParam = searchParams.get("error") === "disabled";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(
+    disabledParam ? "Your staff account is disabled. Please contact an Admin." : null
+  );
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();

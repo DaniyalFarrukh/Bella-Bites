@@ -1,25 +1,61 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { z } from "zod";
+import { getDefaultRouteForRole } from "@/lib/auth/permissions";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import type { StaffRole } from "@/types/database";
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Please enter a valid email address.").max(254),
+  password: z.string().min(1, "Please enter your password.").max(256),
+});
+
+// Lightweight per-IP/email sliding-window rate limiter (10 attempts per 5 minutes)
+const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
+const RATE_LIMIT_MAX_ATTEMPTS = 10;
+const attemptLog = new Map<string, number[]>();
+
+function isRateLimited(key: string): boolean {
+  const now = Date.now();
+  const recent = (attemptLog.get(key) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  if (recent.length >= RATE_LIMIT_MAX_ATTEMPTS) {
+    attemptLog.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  attemptLog.set(key, recent);
+  return false;
+}
 
 export async function POST(request: NextRequest) {
   try {
     const { url, key, isConfigured } = getSupabaseEnv();
     if (!isConfigured) {
       return NextResponse.json(
-        { error: "Supabase environment variables are missing in .env.local." },
+        { error: "Supabase environment variables are missing." },
         { status: 500 }
       );
     }
 
     const body = await request.json().catch(() => null);
-    const email = String(body?.email ?? "").trim();
-    const password = String(body?.password ?? "");
-
-    if (!email || !password) {
+    const parsed = loginSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Please enter both your email and password." },
+        { error: parsed.error.issues[0]?.message || "Please enter both your email and password." },
         { status: 400 }
+      );
+    }
+
+    const { email, password } = parsed.data;
+    const ip =
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      request.headers.get("x-real-ip") ||
+      "unknown";
+    const rateKey = `${ip}:${email.toLowerCase()}`;
+    if (isRateLimited(rateKey)) {
+      return NextResponse.json(
+        { error: "Too many sign-in attempts. Please wait 5 minutes and try again." },
+        { status: 429 }
       );
     }
 
@@ -47,28 +83,30 @@ export async function POST(request: NextRequest) {
 
     if (error || !data.session) {
       return NextResponse.json(
-        { error: error?.message || "Invalid email or password." },
+        { error: "Invalid email or password." },
         { status: 401 }
       );
     }
 
     const { data: profileRow } = await supabase
       .from("profiles")
-      .select("role")
+      .select("role, is_active")
       .eq("id", data.user.id)
       .maybeSingle();
 
-    const role = profileRow?.role || "cashier";
-    const defaultRedirect =
-      role === "rider"
-        ? "/deliveries"
-        : role === "kitchen"
-        ? "/kitchen"
-        : role === "waiter"
-        ? "/tables"
-        : role === "cashier"
-        ? "/orders"
-        : "/";
+    if (!profileRow || !profileRow.is_active) {
+      await supabase.auth.signOut();
+      return NextResponse.json(
+        { error: "Your staff account is disabled. Please contact an Admin." },
+        { status: 403 }
+      );
+    }
+
+    // Clear rate-limit log on successful active sign-in
+    attemptLog.delete(rateKey);
+
+    const role = profileRow.role as StaffRole;
+    const defaultRedirect = getDefaultRouteForRole(role);
 
     const response = NextResponse.json({
       ok: true,
@@ -86,9 +124,9 @@ export async function POST(request: NextRequest) {
     });
 
     return response;
-  } catch (err) {
+  } catch {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Sign-in failed." },
+      { error: "Sign-in failed. Please try again." },
       { status: 500 }
     );
   }

@@ -8,12 +8,15 @@ import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
-import { buildCsvContent, downloadCsvFile } from "@/lib/domain/workflows";
+import { buildCsvContent, downloadCsvFile, getKarachiDateKey } from "@/lib/domain/workflows";
 import type { Ingredient, Order, Payment, RiderSettlement } from "@/types/database";
+
+type DateRangeKey = "today" | "7days" | "30days" | "all";
 
 export default function ReportsPage() {
   const { isConfigured } = getSupabaseEnv();
   const [tab, setTab] = useState<"sales" | "payments" | "inventory" | "riders">("sales");
+  const [range, setRange] = useState<DateRangeKey>("30days");
   const [orders, setOrders] = useState<Order[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
@@ -26,13 +29,35 @@ export default function ReportsPage() {
       setLoading(false);
       return;
     }
+    setLoading(true);
     try {
       const supabase = createClient();
+      const now = new Date();
+      let sinceIso: string | null = null;
+      if (range === "today") {
+        const todayStr = getKarachiDateKey(now);
+        sinceIso = new Date(`${todayStr}T00:00:00+05:00`).toISOString();
+      } else if (range === "7days") {
+        sinceIso = new Date(now.getTime() - 7 * 86400000).toISOString();
+      } else if (range === "30days") {
+        sinceIso = new Date(now.getTime() - 30 * 86400000).toISOString();
+      }
+
+      let oQuery = supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(1000);
+      let pQuery = supabase.from("payments").select("*, orders(order_number)").order("paid_at", { ascending: false }).limit(1000);
+      let sQuery = supabase.from("rider_settlements").select("*, riders(full_name)").order("created_at", { ascending: false }).limit(1000);
+
+      if (sinceIso) {
+        oQuery = oQuery.gte("created_at", sinceIso);
+        pQuery = pQuery.gte("paid_at", sinceIso);
+        sQuery = sQuery.gte("created_at", sinceIso);
+      }
+
       const [oRes, pRes, iRes, sRes] = await Promise.all([
-        supabase.from("orders").select("*").order("created_at", { ascending: false }),
-        supabase.from("payments").select("*, orders(order_number)").order("paid_at", { ascending: false }),
+        oQuery,
+        pQuery,
         supabase.from("ingredients").select("*").order("name"),
-        supabase.from("rider_settlements").select("*, riders(full_name)").order("created_at", { ascending: false }),
+        sQuery,
       ]);
       if (oRes.error) throw oRes.error;
       setOrders((oRes.data || []) as Order[]);
@@ -44,7 +69,7 @@ export default function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  }, [isConfigured]);
+  }, [isConfigured, range]);
 
   useEffect(() => {
     loadData();
@@ -115,19 +140,32 @@ export default function ReportsPage() {
       {!isConfigured && <SetupBanner />}
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
 
-      <div className="mb-4 flex flex-wrap gap-2">
-        {(["sales", "payments", "inventory", "riders"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={`rounded-xl px-4 py-2 text-xs font-semibold capitalize ${
-              tab === t ? "bg-[#C9331A] text-white" : "border border-black/[0.08] bg-white text-[#181817]"
-            }`}
-          >
-            {t} Report
-          </button>
-        ))}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {(["sales", "payments", "inventory", "riders"] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTab(t)}
+              className={`rounded-xl px-4 py-2 text-xs font-semibold capitalize ${
+                tab === t ? "bg-[#C9331A] text-white" : "border border-black/[0.08] bg-white text-[#181817]"
+              }`}
+            >
+              {t} Report
+            </button>
+          ))}
+        </div>
+        <select
+          value={range}
+          onChange={(e) => setRange(e.target.value as DateRangeKey)}
+          aria-label="Report date range"
+          className="h-9 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-medium text-[#181817]"
+        >
+          <option value="today">Today</option>
+          <option value="7days">Last 7 days</option>
+          <option value="30days">Last 30 days</option>
+          <option value="all">All time (latest 1,000)</option>
+        </select>
       </div>
 
       {loading ? (

@@ -164,29 +164,21 @@ export default function RiderSettlementsPage() {
       const addAmt = Number(additionalCash || 0);
       if (addAmt <= 0) throw new Error("Enter an amount greater than 0.");
 
-      const newReceived = Number(receiveSettlement.received_cash || 0) + addAmt;
-      const expected = Number(receiveSettlement.expected_cash || 0);
-      const evaluation = evaluateRiderSettlement({
-        expectedCash: expected,
-        reportedCash: Number(receiveSettlement.reported_cash || 0),
-        receivedCash: newReceived,
-      });
-
       const supabase = createClient();
-      const { error: err } = await supabase
-        .from("rider_settlements")
-        .update({
-          received_cash: newReceived,
-          status: evaluation.status,
-          notes: receiveNotes.trim()
-            ? `${receiveSettlement.notes ? `${receiveSettlement.notes} | ` : ""}${receiveNotes.trim()}`
-            : receiveSettlement.notes,
-        })
-        .eq("id", receiveSettlement.id);
+      const { data: updated, error: err } = await supabase.rpc(
+        "receive_settlement_cash_atomic",
+        {
+          p_settlement_id: receiveSettlement.id,
+          p_additional_amount: addAmt,
+          p_notes: receiveNotes.trim() || null,
+        }
+      );
       if (err) throw err;
 
+      const expected = Number(receiveSettlement.expected_cash || 0);
+      const newReceived = Number(updated?.received_cash ?? Number(receiveSettlement.received_cash || 0) + addAmt);
       setNotice(
-        evaluation.status === "settled"
+        updated?.status === "settled"
           ? `Received ${formatPKR(addAmt)} from ${receiveSettlement.riders?.full_name || "rider"} — ${receiveSettlement.settlement_number} is now Settled.`
           : `Received ${formatPKR(addAmt)} from ${receiveSettlement.riders?.full_name || "rider"} — remaining ${formatPKR(Math.max(0, expected - newReceived))}.`
       );
@@ -213,89 +205,14 @@ export default function RiderSettlementsPage() {
       const order = collectAssignment.orders;
       const riderName = collectAssignment.riders?.full_name || "Rider";
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const nowIso = new Date().toISOString();
-
-      // 1. Verify existing pending cash payment row if present, else insert a verified cash payment
-      const { data: pendingCashRows } = await supabase
-        .from("payments")
-        .select("id, amount")
-        .eq("order_id", order.id)
-        .eq("payment_method", "cash")
-        .eq("status", "pending_verification");
-
-      if (pendingCashRows && pendingCashRows.length > 0) {
-        const first = pendingCashRows[0];
-        const { error: pErr } = await supabase
-          .from("payments")
-          .update({
-            amount: amt,
-            status: "verified",
-            verified_by: user?.id || null,
-            verified_at: nowIso,
-            notes: `Cash handed over by ${riderName}${collectNotes.trim() ? ` — ${collectNotes.trim()}` : ""}`,
-          })
-          .eq("id", first.id);
-        if (pErr) throw pErr;
-      } else {
-        const { error: pErr } = await supabase.from("payments").insert({
-          order_id: order.id,
-          payment_method: "cash",
-          amount: amt,
-          collected_by_rider_id: collectAssignment.rider_id,
-          received_by_staff_id: user?.id || null,
-          status: "verified",
-          verified_by: user?.id || null,
-          verified_at: nowIso,
-          notes: `Cash handed over by ${riderName}${collectNotes.trim() ? ` — ${collectNotes.trim()}` : ""}`,
-        });
-        if (pErr) throw pErr;
-      }
-
-      // 2. Update order paid_amount / balance_due / payment_status
-      const newPaid = Number(order.paid_amount || 0) + amt;
-      const newDue = Math.max(0, Number(order.total_amount || 0) - newPaid);
-      const { error: oErr } = await supabase
-        .from("orders")
-        .update({
-          paid_amount: newPaid,
-          balance_due: newDue,
-          payment_status: newDue <= 0 ? "verified" : "partially_paid",
-          status: newDue <= 0 ? "completed" : "ready",
-          completed_at: newDue <= 0 ? nowIso : null,
-        })
-        .eq("id", order.id);
-      if (oErr) throw oErr;
-
-      // 3. Mark rider assignment settled if fully paid
-      if (newDue <= 0) {
-        await supabase
-          .from("rider_assignments")
-          .update({ cash_settled: true })
-          .eq("id", collectAssignment.id);
-      }
-
-      // 4. Record settlement entry
-      const evalRes = evaluateRiderSettlement({
-        expectedCash: Number(collectAssignment.cash_collected || order.total_amount),
-        reportedCash: Number(collectAssignment.cash_collected || order.total_amount),
-        receivedCash: amt,
+      const { data, error: err } = await supabase.rpc("collect_rider_cash_atomic", {
+        p_assignment_id: collectAssignment.id,
+        p_received_amount: amt,
+        p_notes: collectNotes.trim() || null,
       });
-      const stlNumber = `STL-${Math.floor(200 + Math.random() * 799)}`;
-      await supabase.from("rider_settlements").insert({
-        settlement_number: stlNumber,
-        rider_id: collectAssignment.rider_id,
-        orders_count: 1,
-        expected_cash: Number(collectAssignment.cash_collected || order.total_amount),
-        reported_cash: Number(collectAssignment.cash_collected || order.total_amount),
-        received_cash: amt,
-        status: evalRes.status,
-        notes: `Order #${order.order_number}${collectNotes.trim() ? ` — ${collectNotes.trim()}` : ""}`,
-        settled_by: user?.id || null,
-      });
+      if (err) throw err;
 
+      const newDue = Number(data?.balance_due ?? 0);
       setNotice(
         `Received ${formatPKR(amt)} from ${riderName} for #${order.order_number}. ${
           newDue <= 0 ? "Order is now Paid." : `Remaining balance: ${formatPKR(newDue)}.`

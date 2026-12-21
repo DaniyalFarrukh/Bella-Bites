@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import type { Profile, StaffRole } from "@/types/database";
@@ -15,6 +15,11 @@ export default function StaffPage() {
   const { isConfigured } = getSupabaseEnv();
   const [staff, setStaff] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(isConfigured);
+  const [busy, setBusy] = useState(false);
+  const [pendingChange, setPendingChange] = useState<{
+    member: Profile;
+    nextRole: StaffRole;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
@@ -38,14 +43,23 @@ export default function StaffPage() {
     loadData();
   }, [loadData]);
 
-  const changeRole = async (id: string, role: StaffRole) => {
+  const confirmChangeRole = async () => {
+    if (!pendingChange) return;
+    setBusy(true);
     try {
       const supabase = createClient();
-      const { error: err } = await supabase.from("profiles").update({ role }).eq("id", id);
+      const { error: err } = await supabase
+        .from("profiles")
+        .update({ role: pendingChange.nextRole })
+        .eq("id", pendingChange.member.id);
       if (err) throw err;
+      setPendingChange(null);
       loadData();
     } catch (e) {
+      setPendingChange(null);
       setError(e instanceof Error ? e.message : "Only admins can update staff roles");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -85,7 +99,12 @@ export default function StaffPage() {
                   <td className="px-4 py-3">
                     <select
                       value={p.role}
-                      onChange={(e) => changeRole(p.id, e.target.value as StaffRole)}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as StaffRole;
+                        if (nextRole !== p.role) {
+                          setPendingChange({ member: p, nextRole });
+                        }
+                      }}
                       className="rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-xs capitalize"
                     >
                       {ROLES.map((r) => (
@@ -102,6 +121,40 @@ export default function StaffPage() {
           </table>
         </div>
       )}
+
+      <Modal
+        open={Boolean(pendingChange)}
+        title="Confirm staff role change?"
+        onClose={() => setPendingChange(null)}
+      >
+        {pendingChange && (
+          <div className="space-y-4 text-[13px]">
+            <p className="text-[#595753]">
+              Change <strong>{pendingChange.member.full_name}</strong> from{" "}
+              <strong className="capitalize">{pendingChange.member.role}</strong> to{" "}
+              <strong className="capitalize">{pendingChange.nextRole}</strong>? This immediately
+              changes what they can access and approve.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingChange(null)}
+                className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={confirmChangeRole}
+                className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              >
+                {busy ? "Updating..." : "Confirm role change"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </AppShell>
   );
 }

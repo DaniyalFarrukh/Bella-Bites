@@ -86,9 +86,16 @@ export default function RecipesPage() {
   };
 
   const removeLine = async (lineId: string) => {
-    const supabase = createClient();
-    await supabase.from("recipe_ingredients").delete().eq("id", lineId);
-    loadData();
+    if (!window.confirm("Remove this ingredient from the recipe?")) return;
+    try {
+      setError(null);
+      const supabase = createClient();
+      const { error: err } = await supabase.from("recipe_ingredients").delete().eq("id", lineId);
+      if (err) throw err;
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to remove ingredient");
+    }
   };
 
   return (

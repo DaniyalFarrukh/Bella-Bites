@@ -5,7 +5,7 @@ import { ClipboardCheck } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
-import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import type { Ingredient } from "@/types/database";
@@ -16,6 +16,8 @@ export default function PhysicalStockCountsPage() {
   const [physicalMap, setPhysicalMap] = useState<Record<string, string>>({});
   const [reasonMap, setReasonMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(isConfigured);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmIng, setConfirmIng] = useState<Ingredient | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -40,15 +42,24 @@ export default function PhysicalStockCountsPage() {
     loadData();
   }, [loadData]);
 
-  const applyAdjustment = async (ing: Ingredient) => {
+  const requestAdjustment = (ing: Ingredient) => {
     const raw = physicalMap[ing.id];
     if (raw === undefined || raw === "") return;
-    const physicalQty = Number(raw);
     const reason = (reasonMap[ing.id] || "").trim();
     if (!reason) {
       setError(`Please enter a reason before adjusting stock for ${ing.name}.`);
       return;
     }
+    setError(null);
+    setConfirmIng(ing);
+  };
+
+  const applyAdjustment = async (ing: Ingredient) => {
+    const raw = physicalMap[ing.id];
+    if (raw === undefined || raw === "") return;
+    const physicalQty = Number(raw);
+    const reason = (reasonMap[ing.id] || "").trim();
+    setBusyId(ing.id);
     try {
       setError(null);
       setNotice(null);
@@ -58,29 +69,47 @@ export default function PhysicalStockCountsPage() {
       } = await supabase.auth.getUser();
       const diff = physicalQty - Number(ing.current_quantity);
       if (diff === 0) {
+        setConfirmIng(null);
         setNotice(`No discrepancy for ${ing.name}.`);
         return;
       }
 
-      await supabase.from("ingredients").update({ current_quantity: physicalQty }).eq("id", ing.id);
-      await supabase.from("stock_movements").insert({
-        ingredient_id: ing.id,
-        movement_type: "stock_count",
-        previous_quantity: ing.current_quantity,
-        movement_quantity: diff,
-        resulting_quantity: physicalQty,
-        unit_code: ing.base_unit_code,
-        unit_cost: ing.cost_per_base_unit,
-        total_cost: Math.abs(diff) * Number(ing.cost_per_base_unit),
-        reference_type: "stock_count",
-        reason: `Physical stock count: ${reason}`,
-        performed_by: user?.id || null,
-      });
+      const countNumber = `CNT-${Date.now().toString().slice(-6)}`;
+      const { data: countRow, error: cErr } = await supabase
+        .from("stock_counts")
+        .insert({
+          count_number: countNumber,
+          status: "draft",
+          notes: reason,
+          counted_by: user?.id || null,
+        })
+        .select("*")
+        .single();
+      if (cErr) throw cErr;
 
+      const { error: itemErr } = await supabase.from("stock_count_items").insert({
+        stock_count_id: countRow.id,
+        ingredient_id: ing.id,
+        system_quantity: ing.current_quantity,
+        physical_quantity: physicalQty,
+        discrepancy: diff,
+        reason,
+      });
+      if (itemErr) throw itemErr;
+
+      const { error: rpcErr } = await supabase.rpc("approve_stock_count", {
+        p_stock_count_id: countRow.id,
+      });
+      if (rpcErr) throw rpcErr;
+
+      setConfirmIng(null);
       setNotice(`Adjusted ${ing.name}: ${ing.current_quantity} → ${physicalQty} ${ing.base_unit_code}.`);
       loadData();
     } catch (e) {
+      setConfirmIng(null);
       setError(e instanceof Error ? e.message : "Adjustment failed");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -139,8 +168,9 @@ export default function PhysicalStockCountsPage() {
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
-                        onClick={() => applyAdjustment(ing)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#C9331A] px-2.5 py-1.5 text-[11px] font-semibold text-white"
+                        disabled={busyId === ing.id}
+                        onClick={() => requestAdjustment(ing)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#C9331A] px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
                       >
                         <ClipboardCheck className="h-3 w-3" /> Adjust
                       </button>
@@ -152,6 +182,45 @@ export default function PhysicalStockCountsPage() {
           </table>
         </div>
       )}
+
+      <Modal
+        open={Boolean(confirmIng)}
+        title={`Confirm stock adjustment — ${confirmIng?.name || ""}`}
+        onClose={() => setConfirmIng(null)}
+      >
+        {confirmIng && (
+          <div className="space-y-4 text-[13px]">
+            <p className="text-[#595753]">
+              Update <strong>{confirmIng.name}</strong> from{" "}
+              <strong>
+                {Number(confirmIng.current_quantity)} {confirmIng.base_unit_code}
+              </strong>{" "}
+              to{" "}
+              <strong>
+                {physicalMap[confirmIng.id]} {confirmIng.base_unit_code}
+              </strong>
+              ? Reason: <em>{reasonMap[confirmIng.id]}</em>
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmIng(null)}
+                className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busyId === confirmIng.id}
+                onClick={() => applyAdjustment(confirmIng)}
+                className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              >
+                {busyId === confirmIng.id ? "Adjusting..." : "Confirm adjustment"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </AppShell>
   );
 }
