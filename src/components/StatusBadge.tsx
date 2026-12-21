@@ -74,6 +74,7 @@ const LABEL_MAP: Record<string, string> = {
   partially_paid: "Partially paid",
   ready_for_dispatch: "Ready for dispatch",
   rider_assigned: "Rider assigned",
+  dispatched: "Out for delivery",
   awaiting_preparation: "Awaiting prep",
   failed_delivery: "Failed delivery",
   not_applicable: "N/A",

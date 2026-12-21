@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock, Phone, RefreshCw } from "lucide-react";
+import { CheckCircle2, Phone, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { RIDER_TABS, SectionTabs } from "@/components/SectionTabs";
@@ -44,17 +44,23 @@ function isOrderActiveForRider(order: Order): boolean {
   );
 }
 
-function getTopLine(order: Order): string {
+function getTopLine(
+  order: Order,
+  opts?: { isOrderComplete?: boolean }
+): string {
   const rider = order.riders?.full_name;
+  if (opts?.isOrderComplete) {
+    return rider ? `Order complete · Rider: ${rider}` : "Order complete";
+  }
   switch (order.delivery_status) {
     case "awaiting_preparation":
       return rider ? `Waiting for food · Rider: ${rider}` : "Waiting for food";
     case "ready_for_dispatch":
       return rider ? `Ready · Rider: ${rider}` : "Ready for rider";
     case "rider_assigned":
-      return rider ? `Ready · Rider: ${rider}` : "Rider assigned";
+      return rider ? `Rider assigned · ${rider}` : "Rider assigned";
     case "dispatched":
-      return rider ? `On the way · Rider: ${rider}` : "On the way";
+      return rider ? `Out for delivery · Rider: ${rider}` : "Out for delivery";
     case "delivered":
       return rider ? `Delivered · Rider: ${rider}` : "Delivered";
     case "failed_delivery":
@@ -64,6 +70,13 @@ function getTopLine(order: Order): string {
     default:
       return "Delivery";
   }
+}
+
+function getAccountName(method: string | null | undefined): string {
+  if (method === "easypaisa") return "Easypaisa";
+  if (method === "jazzcash") return "JazzCash";
+  if (method === "bank_transfer") return "bank";
+  return "online";
 }
 
 export default function DeliveriesPage() {
@@ -317,28 +330,51 @@ export default function DeliveriesPage() {
       }
 
       if (collectedMethod !== "none" && amt > 0) {
-        const { error: pErr } = await supabase.from("payments").insert({
-          order_id: deliverModalOrder.id,
-          payment_method: collectedMethod,
-          amount: amt,
-          transaction_reference: collectedRef.trim() || null,
-          collected_by_rider_id: deliverModalOrder.rider_id,
-          received_by_staff_id: user?.id || null,
-          status: "pending_verification",
-          notes:
-            collectedMethod === "cash"
-              ? "Cash collected by rider at door — awaiting handover in Cash settlements"
-              : `${collectedMethod} reported at door — manager must verify in merchant app`,
-        });
-        if (pErr) throw pErr;
+        const existingPendingDigital =
+          collectedMethod !== "cash"
+            ? (paymentsByOrder[deliverModalOrder.id] || []).find(
+                (p) =>
+                  p.payment_method === collectedMethod &&
+                  p.status === "pending_verification"
+              )
+            : undefined;
+
+        if (existingPendingDigital) {
+          if (collectedRef.trim()) {
+            await supabase
+              .from("payments")
+              .update({ transaction_reference: collectedRef.trim() })
+              .eq("id", existingPendingDigital.id);
+          }
+        } else {
+          const { error: pErr } = await supabase.from("payments").insert({
+            order_id: deliverModalOrder.id,
+            payment_method: collectedMethod,
+            amount: amt,
+            transaction_reference: collectedRef.trim() || null,
+            collected_by_rider_id: deliverModalOrder.rider_id,
+            received_by_staff_id: user?.id || null,
+            status: "pending_verification",
+            notes:
+              collectedMethod === "cash"
+                ? "Cash collected by rider at door — awaiting handover in Cash settlements"
+                : `${collectedMethod} reported at door — manager must verify in merchant app`,
+          });
+          if (pErr) throw pErr;
+        }
       }
+
+      const riderLabel =
+        deliverModalOrder.riders?.full_name ||
+        riders.find((r) => r.id === deliverModalOrder.rider_id)?.full_name ||
+        "rider";
 
       setNotice(
         collectedMethod === "cash" && amt > 0
-          ? `Delivered! Recorded ${formatPKR(amt)} cash collected by rider — awaiting handover in Cash settlements.`
+          ? `Order complete! Payment (${formatPKR(amt)}) to be received from ${riderLabel}.`
           : collectedMethod !== "none" && amt > 0
-          ? `Delivered! ${collectedMethod.toUpperCase()} payment of ${formatPKR(amt)} sent to Payments for manager verification.`
-          : `Order #${deliverModalOrder.order_number} marked delivered (payment still unpaid).`
+          ? `Order complete! Check ${getAccountName(collectedMethod)} account to confirm ${formatPKR(amt)}.`
+          : `Order #${deliverModalOrder.order_number} marked delivered (unpaid).`
       );
       setDeliverModalOrder(null);
       await loadData();
@@ -380,9 +416,12 @@ export default function DeliveriesPage() {
     const hasPendingCash = orderPayments.some(
       (p) => p.payment_method === "cash" && p.status === "pending_verification"
     );
-    const hasPendingDigital = orderPayments.some(
+    const pendingDigitalPayment = orderPayments.find(
       (p) => p.payment_method !== "cash" && p.status === "pending_verification"
     );
+    const hasPendingDigital = Boolean(pendingDigitalPayment);
+    const digitalMethod =
+      pendingDigitalPayment?.payment_method || order.preferred_payment_method;
 
     const riderAlreadyCollectedAllCash =
       riderCashCollected >= total ||
@@ -403,6 +442,7 @@ export default function DeliveriesPage() {
       riderCashCollected,
       riderAlreadyCollectedAllCash,
       isPendingDigital,
+      digitalMethod,
       isFullyVerified,
       due,
       total,
@@ -471,24 +511,30 @@ export default function DeliveriesPage() {
     const ps = getOrderPaymentState(order);
     const isBusy = busyId === order.id;
     const checked = selectedOrderIds.includes(order.id);
+    const riderName = order.riders?.full_name || "rider";
+    const accountLabel = getAccountName(ps.digitalMethod);
+
+    const isDeliveredAndReported =
+      order.delivery_status === "delivered" &&
+      (ps.isFullyVerified || ps.riderAlreadyCollectedAllCash || ps.isPendingDigital);
 
     let payText = `${formatPKR(ps.total)} paid`;
     let payUrgent = false;
     if (order.status === "cancelled") {
       payText = `${formatPKR(ps.total)} cancelled`;
     } else if (ps.isFullyVerified) {
-      payText = `${formatPKR(ps.total)} paid`;
+      payText = `Order complete · ${formatPKR(ps.total)} paid`;
+    } else if (order.delivery_status === "delivered" && ps.riderAlreadyCollectedAllCash) {
+      payText = `${formatPKR(ps.riderCashCollected || ps.due)} · Payment to be received from ${riderName}`;
+      payUrgent = true;
+    } else if (order.delivery_status === "delivered" && ps.isPendingDigital) {
+      payText = `${formatPKR(ps.due > 0 ? ps.due : ps.total)} · Order complete, check ${accountLabel} account`;
+      payUrgent = true;
     } else if (ps.riderAlreadyCollectedAllCash) {
-      payText = `${formatPKR(ps.riderCashCollected || ps.due)} cash collected by rider`;
-      payUrgent = false;
+      payText = `${formatPKR(ps.riderCashCollected || ps.due)} · Payment to be received from ${riderName}`;
+      payUrgent = true;
     } else if (ps.isPendingDigital) {
-      const m =
-        order.preferred_payment_method === "easypaisa"
-          ? "Easypaisa"
-          : order.preferred_payment_method === "jazzcash"
-          ? "JazzCash"
-          : "bank";
-      payText = `${formatPKR(ps.due > 0 ? ps.due : ps.total)} · check ${m}`;
+      payText = `${formatPKR(ps.due > 0 ? ps.due : ps.total)} · check ${accountLabel} account`;
       payUrgent = true;
     } else if (ps.due > 0) {
       payText = `${formatPKR(ps.due)} cash due`;
@@ -522,7 +568,7 @@ export default function DeliveriesPage() {
             updateDeliveryStatus(
               order,
               "dispatched",
-              `Rider dispatched for #${order.order_number}.`
+              `#${order.order_number} is now out for delivery.`
             )
           }
           className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#165A8E] text-[14px] font-semibold text-white transition-colors hover:bg-[#114873] disabled:opacity-60"
@@ -556,29 +602,30 @@ export default function DeliveriesPage() {
             onClick={() => router.push("/riders/settlements")}
             className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-semibold text-[#181817] transition-colors hover:bg-[#ECEBE7]"
           >
-            Record cash from rider
+            Receive cash from {riderName}
           </button>
         ) : (
-          <div className="mt-5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-[13px] font-medium text-emerald-800">
-            <CheckCircle2 className="h-4 w-4" strokeWidth={1.7} />
-            Cash collected &middot; pending handover
+          <div className="mt-5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-center text-[13px] font-medium text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+            Order complete &middot; hand cash to counter
           </div>
         );
       } else if (ps.isPendingDigital) {
-        actionEl = isManagerOrAdmin ? (
-          <button
-            type="button"
-            onClick={() => router.push("/payments?status=pending_verification")}
-            className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-semibold text-[#181817] transition-colors hover:bg-[#ECEBE7]"
-          >
-            Verify payment
-          </button>
-        ) : (
-          <div className="mt-5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 text-[13px] font-medium text-amber-800">
-            <Clock className="h-4 w-4" strokeWidth={1.7} />
-            Awaiting manager verification
-          </div>
-        );
+        actionEl =
+          role === "admin" || role === "manager" ? (
+            <button
+              type="button"
+              onClick={() => router.push("/payments")}
+              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-semibold text-[#181817] transition-colors hover:bg-[#ECEBE7]"
+            >
+              Check {accountLabel} account
+            </button>
+          ) : (
+            <div className="mt-5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-center text-[13px] font-medium text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.7} />
+              Order complete &middot; check {accountLabel} account
+            </div>
+          );
       } else if (ps.due > 0) {
         actionEl = (
           <button
@@ -605,7 +652,7 @@ export default function DeliveriesPage() {
         <div className="space-y-1.5">
           <div className="flex items-start justify-between gap-2">
             <div className="text-[12px] font-medium text-[#595753]">
-              {getTopLine(order)}
+              {getTopLine(order, { isOrderComplete: isDeliveredAndReported })}
             </div>
             {showCheckbox && (
               <input
@@ -718,10 +765,10 @@ export default function DeliveriesPage() {
             </div>
           )}
 
-          {/* On the way — grouped by rider */}
+          {/* Out for delivery — grouped by rider */}
           {onTheWayByRider.length > 0 && (
             <div className="space-y-5">
-              <h2 className="text-[15px] font-semibold text-[#181817]">On the way</h2>
+              <h2 className="text-[15px] font-semibold text-[#181817]">Out for delivery</h2>
               {onTheWayByRider.map((group) => (
                 <section
                   key={group.riderId}

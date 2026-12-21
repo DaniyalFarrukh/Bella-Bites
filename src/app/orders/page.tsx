@@ -15,18 +15,56 @@ import type { Order, OrderType, StaffRole } from "@/types/database";
 
 type TabKey = "active" | "all" | OrderType;
 
+interface OrderRiderAssignmentInfo {
+  order_id: string;
+  cash_collected: number;
+}
+
+interface OrderPaymentInfo {
+  order_id: string;
+  payment_method: string;
+  status: string;
+}
+
+function getAccountName(method: string | null | undefined): string {
+  if (method === "easypaisa") return "Easypaisa";
+  if (method === "jazzcash") return "JazzCash";
+  if (method === "bank_transfer") return "bank";
+  return "online";
+}
+
 function isFinishedAndPaid(order: Order): boolean {
   if (order.status === "cancelled") return true;
   if (order.status === "completed" && Number(order.balance_due) <= 0) return true;
+  if (order.delivery_status === "delivered" && Number(order.balance_due) <= 0) return true;
   return false;
 }
 
-function getSimpleStatus(order: Order): { label: string; className: string } {
+function getSimpleStatus(
+  order: Order,
+  opts?: { riderCashCollected?: boolean; hasPendingDigital?: boolean }
+): { label: string; className: string } {
   if (order.status === "cancelled") {
     return { label: "Cancelled", className: "bg-rose-50 text-rose-700" };
   }
-  if (order.delivery_status === "delivered" && Number(order.balance_due) > 0) {
-    return { label: "Delivered", className: "bg-[#F1F0EC] text-[#595753]" };
+  if (order.order_type === "delivery") {
+    if (order.delivery_status === "dispatched") {
+      return { label: "Out for delivery", className: "bg-sky-50 text-sky-700" };
+    }
+    if (order.delivery_status === "delivered") {
+      if (
+        Number(order.balance_due) <= 0 ||
+        opts?.riderCashCollected ||
+        opts?.hasPendingDigital ||
+        order.payment_status === "pending_verification"
+      ) {
+        return { label: "Order complete", className: "bg-emerald-50 text-emerald-700" };
+      }
+      return { label: "Delivered", className: "bg-[#F1F0EC] text-[#595753]" };
+    }
+    if (order.delivery_status === "rider_assigned") {
+      return { label: "Rider assigned", className: "bg-sky-50 text-sky-700" };
+    }
   }
   if (order.status === "completed") {
     return { label: "Done", className: "bg-emerald-50 text-emerald-700" };
@@ -61,21 +99,48 @@ function formatRs(amount: number): string {
   return `Rs ${Number(amount).toLocaleString("en-PK")}`;
 }
 
-function getAmountLabel(order: Order): { amount: string; state: string; warn: boolean } {
+function getAmountLabel(
+  order: Order,
+  opts?: {
+    riderCashCollected?: boolean;
+    hasPendingDigital?: boolean;
+    digitalMethod?: string | null;
+  }
+): { amount: string; state: string; warn: boolean } {
   const total = Number(order.total_amount || 0);
   const due = Number(order.balance_due || 0);
+  const riderName = order.riders?.full_name || "rider";
+
   if (order.status === "cancelled") {
     return { amount: formatPKR(total), state: "Cancelled", warn: false };
   }
-  if (order.payment_status === "pending_verification") {
-    return {
-      amount: formatPKR(due > 0 ? due : total),
-      state: "To verify",
-      warn: true,
-    };
-  }
   if (order.payment_status === "verified" || due <= 0) {
     return { amount: formatPKR(total), state: "Paid", warn: false };
+  }
+  if (order.order_type === "delivery" && order.delivery_status === "delivered") {
+    if (opts?.riderCashCollected) {
+      return {
+        amount: formatPKR(due > 0 ? due : total),
+        state: `Payment to receive from ${riderName}`,
+        warn: true,
+      };
+    }
+    if (opts?.hasPendingDigital || order.payment_status === "pending_verification") {
+      const acc = getAccountName(opts?.digitalMethod || order.preferred_payment_method);
+      return {
+        amount: formatPKR(due > 0 ? due : total),
+        state: `Check ${acc} account`,
+        warn: true,
+      };
+    }
+  }
+  if (order.payment_status === "pending_verification") {
+    const acc = getAccountName(opts?.digitalMethod || order.preferred_payment_method);
+    return {
+      amount: formatPKR(due > 0 ? due : total),
+      state: `Check ${acc} account`,
+      warn: true,
+    };
   }
   if (order.payment_status === "partially_paid") {
     return { amount: `${formatRs(due)} left`, state: "Partly paid", warn: true };
@@ -128,6 +193,8 @@ export default function OrdersPage() {
   const { isConfigured } = getSupabaseEnv();
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [riderCashByOrder, setRiderCashByOrder] = useState<Record<string, number>>({});
+  const [paymentsByOrder, setPaymentsByOrder] = useState<Record<string, OrderPaymentInfo[]>>({});
   const [role, setRole] = useState<StaffRole | null>(null);
   const [loading, setLoading] = useState(isConfigured);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -199,13 +266,35 @@ export default function OrdersPage() {
     try {
       setError(null);
       const supabase = createClient();
-      const { data, error: err } = await supabase
-        .from("orders")
-        .select("*, restaurant_tables(table_number, section), riders(full_name, phone)")
-        .order("created_at", { ascending: false })
-        .limit(200);
-      if (err) throw err;
-      setOrders((data || []) as Order[]);
+      const [oRes, aRes, pRes] = await Promise.all([
+        supabase
+          .from("orders")
+          .select("*, restaurant_tables(table_number, section), riders(full_name, phone)")
+          .order("created_at", { ascending: false })
+          .limit(200),
+        supabase
+          .from("rider_assignments")
+          .select("order_id, cash_collected")
+          .eq("is_current", true),
+        supabase
+          .from("payments")
+          .select("order_id, payment_method, status"),
+      ]);
+      if (oRes.error) throw oRes.error;
+      setOrders((oRes.data || []) as Order[]);
+
+      const cMap: Record<string, number> = {};
+      for (const a of (aRes.data || []) as OrderRiderAssignmentInfo[]) {
+        cMap[a.order_id] = Number(a.cash_collected || 0);
+      }
+      setRiderCashByOrder(cMap);
+
+      const pMap: Record<string, OrderPaymentInfo[]> = {};
+      for (const p of (pRes.data || []) as OrderPaymentInfo[]) {
+        if (!pMap[p.order_id]) pMap[p.order_id] = [];
+        pMap[p.order_id].push(p);
+      }
+      setPaymentsByOrder(pMap);
     } catch (e) {
       setError(
         e instanceof Error
@@ -221,7 +310,30 @@ export default function OrdersPage() {
     loadOrders();
   }, [loadOrders]);
 
-  useRealtimeRefresh(["orders", "payments"], loadOrders, { enabled: isConfigured });
+  useRealtimeRefresh(["orders", "payments", "rider_assignments"], loadOrders, {
+    enabled: isConfigured,
+  });
+
+  const getDeliveryPaymentFlags = (order: Order) => {
+    const orderPayments = paymentsByOrder[order.id] || [];
+    const cashCol = Number(riderCashByOrder[order.id] || 0);
+    const hasPendingCash = orderPayments.some(
+      (p) => p.payment_method === "cash" && p.status === "pending_verification"
+    );
+    const pendingDigital = orderPayments.find(
+      (p) => p.payment_method !== "cash" && p.status === "pending_verification"
+    );
+    const riderCashCollected =
+      cashCol > 0 &&
+      (cashCol >= Number(order.total_amount || 0) ||
+        Number(order.paid_amount || 0) + cashCol >= Number(order.total_amount || 0)) ||
+      hasPendingCash;
+    return {
+      riderCashCollected,
+      hasPendingDigital: Boolean(pendingDigital),
+      digitalMethod: pendingDigital?.payment_method || order.preferred_payment_method,
+    };
+  };
 
   // Live counts for tabs
   const activeOrdersAll = orders.filter((o) => !isFinishedAndPaid(o));
@@ -373,12 +485,28 @@ export default function OrdersPage() {
       };
     }
 
-    if (order.payment_status === "pending_verification") {
+    const flags = getDeliveryPaymentFlags(order);
+
+    if (
+      order.order_type === "delivery" &&
+      order.delivery_status === "delivered" &&
+      flags.riderCashCollected &&
+      Number(order.balance_due) > 0
+    ) {
+      return {
+        kind: "button",
+        label: "Rider cash",
+        onClick: () => router.push("/riders/settlements"),
+        style: "outlined",
+      };
+    }
+
+    if (order.payment_status === "pending_verification" || flags.hasPendingDigital) {
       if (canVerifyPayments) {
         return {
           kind: "button",
           label: "Verify payment",
-          onClick: () => router.push("/payments?status=pending_verification"),
+          onClick: () => router.push("/payments"),
           style: "solid",
         };
       }
@@ -406,9 +534,10 @@ export default function OrdersPage() {
   };
 
   const renderOrderRow = (order: Order) => {
-    const status = getSimpleStatus(order);
+    const flags = getDeliveryPaymentFlags(order);
+    const status = getSimpleStatus(order, flags);
     const waiting = getWaitingInfo(order);
-    const payment = getAmountLabel(order);
+    const payment = getAmountLabel(order, flags);
     const nextStep = getNextStep(order);
     const isBusy = busyId === order.id;
     const isMenuOpen = openMenuId === order.id;
