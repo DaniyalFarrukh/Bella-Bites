@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   BarChart3,
   Bike,
@@ -12,6 +12,7 @@ import {
   ClipboardList,
   CreditCard,
   LayoutDashboard,
+  Lock,
   LogOut,
   Menu,
   Package,
@@ -20,6 +21,7 @@ import {
   Settings,
   ShoppingCart,
   Store,
+  Trash2,
   Truck,
   Users,
   Utensils,
@@ -30,7 +32,13 @@ import { BellaLogo } from "./BellaLogo";
 import { QuickJumpModal } from "./QuickJumpModal";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
-import type { Profile } from "@/types/database";
+import {
+  canAccessRoute,
+  canCreateOrders,
+  getDefaultRouteForRole,
+  getRoleDisplayLabel,
+} from "@/lib/auth/permissions";
+import type { Profile, StaffRole } from "@/types/database";
 
 const NAV_SECTIONS = [
   {
@@ -56,6 +64,7 @@ const NAV_SECTIONS = [
     label: "Stock & catalog",
     items: [
       { href: "/inventory", label: "Inventory", icon: Package },
+      { href: "/inventory/wastage", label: "Wastage", icon: Trash2 },
       { href: "/recipes", label: "Recipes", icon: BookOpen },
       { href: "/menu", label: "Menu", icon: Utensils },
       { href: "/purchases", label: "Purchases", icon: ShoppingCart },
@@ -78,6 +87,7 @@ const MOBILE_NAV = [
   { href: "/orders/new", label: "New", icon: Plus },
   { href: "/tables", label: "Tables", icon: Utensils },
   { href: "/kitchen", label: "Kitchen", icon: ChefHat },
+  { href: "/deliveries", label: "Deliveries", icon: Truck },
 ];
 
 export function AppShell({
@@ -92,10 +102,10 @@ export function AppShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [jumpOpen, setJumpOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [roleLoaded, setRoleLoaded] = useState(false);
   const { isConfigured } = getSupabaseEnv();
 
   useEffect(() => {
@@ -110,18 +120,46 @@ export function AppShell({
   }, []);
 
   useEffect(() => {
-    if (!isConfigured) return;
+    if (!isConfigured) {
+      setRoleLoaded(true);
+      return;
+    }
     const supabase = createClient();
     supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!user) return;
+      if (!user) {
+        setRoleLoaded(true);
+        return;
+      }
       const { data } = await supabase
         .from("profiles")
         .select("*")
         .eq("id", user.id)
         .maybeSingle();
       if (data) setProfile(data as Profile);
+      setRoleLoaded(true);
     });
   }, [isConfigured]);
+
+  const role: StaffRole | null = profile?.role || null;
+  const homeHref = getDefaultRouteForRole(role);
+  const routeAllowed = !isConfigured || !roleLoaded || !role || canAccessRoute(role, pathname);
+
+  const visibleSections = NAV_SECTIONS.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => {
+      // Only show standalone Wastage link for Kitchen (Admin/Manager already see Inventory tabs)
+      if (item.href === "/inventory/wastage" && role !== "kitchen") return false;
+      if (!isConfigured) return true;
+      if (!role) return false;
+      return canAccessRoute(role, item.href);
+    }),
+  })).filter((s) => s.items.length > 0);
+
+  const visibleMobileNav = MOBILE_NAV.filter((item) => {
+    if (!isConfigured) return true;
+    if (!role) return false;
+    return canAccessRoute(role, item.href);
+  }).slice(0, 5);
 
   const handleSignOut = async () => {
     await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
@@ -136,7 +174,7 @@ export function AppShell({
   const sidebarContent = (
     <div className="flex h-full flex-col border-r border-black/[0.08] bg-white">
       <div className="flex h-16 items-center justify-between px-4">
-        <Link href="/" className="focus:outline-none">
+        <Link href={homeHref} className="focus:outline-none">
           <BellaLogo />
         </Link>
         <button
@@ -150,14 +188,16 @@ export function AppShell({
       </div>
 
       <div className="space-y-2 px-4 pb-2">
-        <Link
-          href="/orders/new"
-          onClick={() => setMobileOpen(false)}
-          className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#C9331A] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912]"
-        >
-          <Plus className="h-4 w-4" strokeWidth={1.75} />
-          New order
-        </Link>
+        {(!isConfigured || canCreateOrders(role)) && (
+          <Link
+            href="/orders/new"
+            onClick={() => setMobileOpen(false)}
+            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-[#C9331A] px-3 text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912]"
+          >
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            New order
+          </Link>
+        )}
         <button
           type="button"
           onClick={() => {
@@ -177,39 +217,47 @@ export function AppShell({
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-4">
-        {NAV_SECTIONS.map((section, idx) => (
-          <div key={section.label} className={idx === 0 ? "mt-4" : "mt-6"}>
-            <div className="mb-1.5 px-2.5 text-[11px] font-medium text-[#84817B]">
-              {section.label}
-            </div>
-            <div className="space-y-0.5">
-              {section.items.map((item) => {
-                const Icon = item.icon;
-                const active = isActive(item.href);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
-                      active
-                        ? "bg-[#FDF2F0] font-medium text-[#A82712]"
-                        : "font-normal text-[#595753] hover:bg-[#F7F7F5] hover:text-[#181817]"
-                    }`}
-                  >
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        active ? "text-[#C9331A]" : "text-[#84817B]"
-                      }`}
-                      strokeWidth={1.6}
-                    />
-                    <span className="truncate">{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
+        {!roleLoaded ? (
+          <div className="mt-6 space-y-2 px-2">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-8 rounded-lg bg-[#F1F0EC]" />
+            ))}
           </div>
-        ))}
+        ) : (
+          visibleSections.map((section, idx) => (
+            <div key={section.label} className={idx === 0 ? "mt-4" : "mt-6"}>
+              <div className="mb-1.5 px-2.5 text-[11px] font-medium text-[#84817B]">
+                {section.label}
+              </div>
+              <div className="space-y-0.5">
+                {section.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={`flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors ${
+                        active
+                          ? "bg-[#FDF2F0] font-medium text-[#A82712]"
+                          : "font-normal text-[#595753] hover:bg-[#F7F7F5] hover:text-[#181817]"
+                      }`}
+                    >
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${
+                          active ? "text-[#C9331A]" : "text-[#84817B]"
+                        }`}
+                        strokeWidth={1.6}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))
+        )}
       </nav>
 
       <div className="border-t border-black/[0.08] p-3">
@@ -218,8 +266,8 @@ export function AppShell({
             <div className="truncate text-[13px] font-medium text-[#181817]">
               {profile?.full_name || "Bella Bite staff"}
             </div>
-            <div className="truncate text-[11px] capitalize text-[#84817B]">
-              {profile?.role || (isConfigured ? "Signed in" : "Setup mode")}
+            <div className="truncate text-[11px] text-[#84817B]">
+              {role ? getRoleDisplayLabel(role) : isConfigured ? "Loading role..." : "Setup mode"}
             </div>
           </div>
           <button
@@ -283,47 +331,69 @@ export function AppShell({
             >
               <Search className="h-3.5 w-3.5" strokeWidth={1.6} />
             </button>
-            {actions}
+            {routeAllowed && actions}
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 sm:p-8 lg:pb-8">
-          {children}
+          {!routeAllowed ? (
+            <div className="mx-auto mt-12 max-w-md rounded-2xl border border-black/[0.08] bg-white p-8 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FDF2F0] text-[#C9331A]">
+                <Lock className="h-5 w-5" strokeWidth={1.6} />
+              </div>
+              <h2 className="text-[17px] font-semibold text-[#181817]">
+                Access restricted
+              </h2>
+              <p className="mt-2 text-[13px] leading-relaxed text-[#595753]">
+                Your account role (<strong>{getRoleDisplayLabel(role)}</strong>) does not have permission to view this page.
+              </p>
+              <Link
+                href={homeHref}
+                className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+              >
+                Go to your home screen
+              </Link>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
 
-      {/* Mobile Bottom Thumb Bar — Fast access for waiters & riders */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-black/[0.08] bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden">
-        {MOBILE_NAV.map((item) => {
-          const Icon = item.icon;
-          const active = item.href === "/orders/new" ? pathname === "/orders/new" : isActive(item.href);
-          const isNew = item.href === "/orders/new";
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors ${
-                isNew
-                  ? "text-[#C9331A]"
-                  : active
-                  ? "text-[#181817]"
-                  : "text-[#84817B]"
-              }`}
-            >
-              <div
-                className={`flex h-7 w-7 items-center justify-center rounded-full ${
-                  isNew ? "bg-[#C9331A] text-white" : ""
+      {/* Mobile Bottom Thumb Bar — Scoped strictly to the logged-in role */}
+      {visibleMobileNav.length > 0 && (
+        <nav
+          className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t border-black/[0.08] bg-white/95 px-1 py-1.5 backdrop-blur lg:hidden"
+          style={{ gridTemplateColumns: `repeat(${visibleMobileNav.length}, minmax(0, 1fr))` }}
+        >
+          {visibleMobileNav.map((item) => {
+            const Icon = item.icon;
+            const active =
+              item.href === "/orders/new" ? pathname === "/orders/new" : isActive(item.href);
+            const isNew = item.href === "/orders/new";
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors ${
+                  isNew ? "text-[#C9331A]" : active ? "text-[#181817]" : "text-[#84817B]"
                 }`}
               >
-                <Icon className="h-4 w-4" strokeWidth={isNew ? 2 : 1.6} />
-              </div>
-              <span>{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
+                <div
+                  className={`flex h-7 w-7 items-center justify-center rounded-full ${
+                    isNew ? "bg-[#C9331A] text-white" : ""
+                  }`}
+                >
+                  <Icon className="h-4 w-4" strokeWidth={isNew ? 2 : 1.6} />
+                </div>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
-      <QuickJumpModal open={jumpOpen} onClose={() => setJumpOpen(false)} />
+      <QuickJumpModal open={jumpOpen} onClose={() => setJumpOpen(false)} role={role} />
     </div>
   );
 }

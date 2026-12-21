@@ -52,9 +52,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const { data: profileRow } = await supabase
+      .from("profiles")
+      .select("role")
+      .eq("id", data.user.id)
+      .maybeSingle();
+
+    const role = profileRow?.role || "cashier";
+    const defaultRedirect =
+      role === "rider"
+        ? "/deliveries"
+        : role === "kitchen"
+        ? "/kitchen"
+        : role === "waiter"
+        ? "/tables"
+        : role === "cashier"
+        ? "/orders"
+        : "/";
+
     const response = NextResponse.json({
       ok: true,
-      user: { id: data.user.id, email: data.user.email },
+      user: { id: data.user.id, email: data.user.email, role },
+      redirectTo: defaultRedirect,
     });
 
     cookiesToApply.forEach(({ name, value, options }) => {

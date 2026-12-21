@@ -1,8 +1,12 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { getSupabaseEnv } from "@/lib/supabase/config";
+import { canAccessRoute } from "@/lib/auth/permissions";
+import type { StaffRole } from "@/types/database";
 
 export interface SectionTab {
   href: string;
@@ -11,9 +15,32 @@ export interface SectionTab {
 
 export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
   const pathname = usePathname();
+  const { isConfigured } = getSupabaseEnv();
+  const [role, setRole] = useState<StaffRole | null>(null);
+
+  useEffect(() => {
+    if (!isConfigured) return;
+    const supabase = createClient();
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return;
+      const { data } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (data?.role) setRole(data.role as StaffRole);
+    });
+  }, [isConfigured]);
+
+  const visibleTabs = role
+    ? tabs.filter((tab) => canAccessRoute(role, tab.href))
+    : tabs;
+
+  if (visibleTabs.length <= 1) return null;
+
   return (
     <div className="mb-5 flex flex-wrap items-center gap-1 border-b border-black/[0.08]">
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const active = pathname === tab.href;
         return (
           <Link

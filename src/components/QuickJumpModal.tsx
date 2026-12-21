@@ -26,6 +26,8 @@ import {
   Utensils,
   Wallet,
 } from "lucide-react";
+import { canAccessRoute } from "@/lib/auth/permissions";
+import type { StaffRole } from "@/types/database";
 
 interface QuickItem {
   label: string;
@@ -67,9 +69,11 @@ const QUICK_ITEMS: QuickItem[] = [
 export function QuickJumpModal({
   open,
   onClose,
+  role,
 }: {
   open: boolean;
   onClose: () => void;
+  role: StaffRole | null;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -83,15 +87,18 @@ export function QuickJumpModal({
   }, [open]);
 
   const filtered = useMemo(() => {
+    const allowedItems = role
+      ? QUICK_ITEMS.filter((i) => canAccessRoute(role, i.href.split("?")[0]))
+      : [];
     const q = query.trim().toLowerCase();
-    if (!q) return QUICK_ITEMS;
-    return QUICK_ITEMS.filter(
+    if (!q) return allowedItems;
+    return allowedItems.filter(
       (i) =>
         i.label.toLowerCase().includes(q) ||
         i.keywords.toLowerCase().includes(q) ||
         i.group.toLowerCase().includes(q)
     );
-  }, [query]);
+  }, [query, role]);
 
   if (!open) return null;
 
@@ -121,7 +128,7 @@ export function QuickJumpModal({
               if (e.key === "Escape") onClose();
               if (e.key === "Enter" && filtered[0]) go(filtered[0].href);
             }}
-            placeholder="Jump to a page or action (e.g. new order, easypaisa, stock)..."
+            placeholder="Jump to a page or action..."
             className="w-full bg-transparent text-[13px] text-[#181817] outline-none placeholder:text-[#A4A19B]"
           />
           <kbd className="hidden rounded border border-black/[0.1] bg-[#F7F7F5] px-1.5 py-0.5 font-mono text-[10px] text-[#84817B] sm:inline">
@@ -132,7 +139,7 @@ export function QuickJumpModal({
         <div className="max-h-[360px] overflow-y-auto p-2">
           {filtered.length === 0 ? (
             <div className="px-4 py-10 text-center text-[13px] text-[#84817B]">
-              No matching page or action
+              No matching page or action for your role
             </div>
           ) : (
             groups.map((group) => (

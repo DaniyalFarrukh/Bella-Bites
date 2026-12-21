@@ -37,8 +37,10 @@ function LoginForm() {
         return;
       }
 
-      const safeNext = nextPath.startsWith("/") ? nextPath : "/";
-      window.location.href = safeNext;
+      const destination =
+        payload.redirectTo ||
+        (nextPath.startsWith("/") ? nextPath : "/");
+      window.location.href = destination;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error while signing in.");
     } finally {
