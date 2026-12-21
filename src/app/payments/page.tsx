@@ -80,7 +80,11 @@ export default function PaymentsPage() {
         .order("paid_at", { ascending: false })
         .limit(300);
       if (err) throw err;
-      setPayments((data || []) as PaymentWithItems[]);
+      // Delivery & finance tab shows delivery order payments only
+      const deliveryOnly = ((data || []) as PaymentWithItems[]).filter(
+        (p) => p.orders?.order_type === "delivery"
+      );
+      setPayments(deliveryOnly);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load payments. Try again.");
     } finally {

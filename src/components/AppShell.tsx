@@ -203,6 +203,7 @@ export function AppShell({
 
   const isActive = (href: string) => {
     if (href === "/") return pathname === "/";
+    if (href === "/riders") return pathname === "/riders";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
