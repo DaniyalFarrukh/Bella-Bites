@@ -22,6 +22,7 @@ export default function RidersPage() {
   const [activeOrders, setActiveOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(isConfigured);
   const [error, setError] = useState<string | null>(null);
+  const [busyRiderId, setBusyRiderId] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
 
   const [fullName, setFullName] = useState("");
@@ -62,6 +63,24 @@ export default function RidersPage() {
   useRealtimeRefresh(["riders", "orders", "rider_assignments"], loadData, {
     enabled: isConfigured,
   });
+
+  const markBackAtShop = async (rider: Rider) => {
+    setBusyRiderId(rider.id);
+    setError(null);
+    try {
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("riders")
+        .update({ availability: "available" })
+        .eq("id", rider.id);
+      if (err) throw err;
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update rider status.");
+    } finally {
+      setBusyRiderId(null);
+    }
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -123,16 +142,21 @@ export default function RidersPage() {
             {riders.map((r) => {
               const isOffline = r.availability === "offline";
               const assigned = activeOrders.filter((o) => o.rider_id === r.id);
+              const dispatched = assigned.filter((o) => o.delivery_status === "dispatched");
               const areas = Array.from(
-                new Set(assigned.map((o) => getShortArea(o.delivery_address)).filter(Boolean))
+                new Set(dispatched.map((o) => getShortArea(o.delivery_address)).filter(Boolean))
               ).join(", ");
+              const isReturning =
+                !isOffline && dispatched.length === 0 && r.availability === "busy";
               const statusText = isOffline
                 ? "Off duty"
-                : assigned.length === 0
-                ? "Free"
-                : `${assigned.length} order${assigned.length === 1 ? "" : "s"} out${
-                    areas ? ` · ${areas}` : ""
-                  }`;
+                : dispatched.length > 0
+                ? `Out for delivery (${dispatched.length})${areas ? ` · ${areas}` : ""}`
+                : isReturning
+                ? "Returning to shop"
+                : assigned.length > 0
+                ? `At shop · ${assigned.length} assigned`
+                : "Free · at shop";
 
               return (
                 <div
@@ -156,16 +180,32 @@ export default function RidersPage() {
                       {r.phone}
                     </a>
                   </div>
-                  <div
-                    className={`text-[13px] font-medium ${
-                      isOffline
-                        ? "text-[#84817B]"
-                        : assigned.length === 0
-                        ? "text-emerald-700"
-                        : "text-amber-800"
-                    }`}
-                  >
-                    {statusText}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`text-[13px] font-medium ${
+                        isOffline
+                          ? "text-[#84817B]"
+                          : dispatched.length > 0
+                          ? "text-rose-700"
+                          : isReturning
+                          ? "text-amber-800"
+                          : assigned.length > 0
+                          ? "text-sky-700"
+                          : "text-emerald-700"
+                      }`}
+                    >
+                      {statusText}
+                    </span>
+                    {isReturning && (
+                      <button
+                        type="button"
+                        disabled={busyRiderId === r.id}
+                        onClick={() => markBackAtShop(r)}
+                        className="inline-flex h-8 items-center rounded-lg bg-emerald-700 px-3 text-[12px] font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+                      >
+                        Mark back
+                      </button>
+                    )}
                   </div>
                 </div>
               );

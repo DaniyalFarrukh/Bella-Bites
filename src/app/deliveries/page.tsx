@@ -88,6 +88,7 @@ export default function DeliveriesPage() {
   const [assignmentsByOrder, setAssignmentsByOrder] = useState<Record<string, DeliveryAssignmentInfo>>({});
   const [paymentsByOrder, setPaymentsByOrder] = useState<Record<string, DeliveryPaymentInfo[]>>({});
   const [role, setRole] = useState<StaffRole | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(isConfigured);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -119,6 +120,7 @@ export default function DeliveriesPage() {
       } = await supabase.auth.getUser();
 
       if (user) {
+        setCurrentUserId(user.id);
         const { data: prof } = await supabase
           .from("profiles")
           .select("role")
@@ -170,28 +172,111 @@ export default function DeliveriesPage() {
     loadData();
   }, [loadData]);
 
-  useRealtimeRefresh(["orders", "rider_assignments", "payments"], loadData, {
+  useRealtimeRefresh(["orders", "rider_assignments", "payments", "riders"], loadData, {
     enabled: isConfigured,
   });
 
-  // Compute live rider workload strictly from active delivery orders
-  const getRiderActiveOrders = (riderId: string): Order[] =>
-    orders.filter((o) => o.rider_id === riderId && isOrderActiveForRider(o));
+  // Compute strict real-world rider state:
+  // - Riders who are OUT FOR DELIVERY (dispatched) or RETURNING (availability='busy') CANNOT be assigned new orders.
+  // - Riders who are AT THE SHOP (available) CAN be given multiple orders before they leave.
+  const getRiderStatus = (rider: Rider) => {
+    const dispatched = orders.filter(
+      (o) =>
+        o.rider_id === rider.id &&
+        o.delivery_status === "dispatched" &&
+        o.status !== "cancelled"
+    );
+    const waitingAtShop = orders.filter(
+      (o) =>
+        o.rider_id === rider.id &&
+        ["awaiting_preparation", "ready_for_dispatch", "rider_assigned"].includes(
+          o.delivery_status
+        ) &&
+        o.status !== "cancelled"
+    );
+
+    if (rider.availability === "offline") {
+      return {
+        state: "offline" as const,
+        canAssign: false,
+        label: "Off duty",
+        dispatched,
+        waitingAtShop,
+      };
+    }
+    if (dispatched.length > 0) {
+      const areas = Array.from(
+        new Set(dispatched.map((o) => getShortArea(o.delivery_address)))
+      ).join(", ");
+      return {
+        state: "out" as const,
+        canAssign: false,
+        label: `Out for delivery (${dispatched.length}) · ${areas}`,
+        dispatched,
+        waitingAtShop,
+      };
+    }
+    if (rider.availability === "busy") {
+      return {
+        state: "returning" as const,
+        canAssign: false,
+        label: "Returning to shop — can't assign",
+        dispatched,
+        waitingAtShop,
+      };
+    }
+    if (waitingAtShop.length > 0) {
+      return {
+        state: "ready_at_shop" as const,
+        canAssign: true,
+        label: `At shop · ${waitingAtShop.length} assigned`,
+        dispatched,
+        waitingAtShop,
+      };
+    }
+    return {
+      state: "free" as const,
+      canAssign: true,
+      label: "Free · at shop",
+      dispatched,
+      waitingAtShop,
+    };
+  };
 
   const sortedRidersForModal = [...riders].sort((a, b) => {
-    const aOffline = a.availability === "offline" ? 1 : 0;
-    const bOffline = b.availability === "offline" ? 1 : 0;
-    if (aOffline !== bOffline) return aOffline - bOffline;
-    const aCount = getRiderActiveOrders(a.id).length;
-    const bCount = getRiderActiveOrders(b.id).length;
-    if (aCount !== bCount) return aCount - bCount;
+    const sa = getRiderStatus(a);
+    const sb = getRiderStatus(b);
+    if (sa.canAssign !== sb.canAssign) return sa.canAssign ? -1 : 1;
+    if (sa.waitingAtShop.length !== sb.waitingAtShop.length) {
+      return sa.waitingAtShop.length - sb.waitingAtShop.length;
+    }
     return a.full_name.localeCompare(b.full_name);
   });
 
   const openAssignModal = (targetOrders: Order[]) => {
     setAssignModalOrders(targetOrders);
-    const firstOnDuty = sortedRidersForModal.find((r) => r.availability !== "offline");
-    setSelectedRiderId(firstOnDuty?.id || "");
+    const firstAssignable = sortedRidersForModal.find((r) => getRiderStatus(r).canAssign);
+    setSelectedRiderId(firstAssignable?.id || "");
+  };
+
+  const markRiderBackAtShop = async (rider: Rider) => {
+    setBusyId(rider.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("riders")
+        .update({ availability: "available" })
+        .eq("id", rider.id);
+      if (err) throw err;
+      setNotice(`${rider.full_name} is back at the restaurant and free for the next order.`);
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not mark rider as back.");
+    } finally {
+      setBusyId(null);
+    }
   };
 
   // Assign one or more orders to the selected rider using the exact existing per-order action
@@ -396,6 +481,13 @@ export default function DeliveriesPage() {
         .update({ delivery_status: status, dispatched_at: new Date().toISOString() })
         .eq("id", order.id);
       if (err) throw err;
+      // Lock the rider as busy (out on delivery) so they cannot be assigned more orders until back
+      if (status === "dispatched" && order.rider_id) {
+        await supabase
+          .from("riders")
+          .update({ availability: "busy" })
+          .eq("id", order.rider_id);
+      }
       setNotice(message);
       await loadData();
     } catch (e) {
@@ -577,16 +669,34 @@ export default function DeliveriesPage() {
         </button>
       );
     } else if (order.delivery_status === "dispatched") {
-      actionEl = (
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() => openDeliverModal(order)}
-          className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#165A8E] text-[14px] font-semibold text-white transition-colors hover:bg-[#114873] disabled:opacity-60"
-        >
-          {isBusy ? "Updating..." : "Delivered"}
-        </button>
-      );
+      if (role === "rider") {
+        actionEl = (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() => openDeliverModal(order)}
+            className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#165A8E] text-[14px] font-semibold text-white transition-colors hover:bg-[#114873] disabled:opacity-60"
+          >
+            {isBusy ? "Updating..." : "Delivered"}
+          </button>
+        );
+      } else {
+        actionEl = (
+          <div className="mt-5 space-y-1.5">
+            <div className="flex h-11 w-full items-center justify-center rounded-xl border border-sky-200 bg-sky-50 text-[13px] font-semibold text-sky-800">
+              Out for delivery · waiting for rider
+            </div>
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={() => openDeliverModal(order)}
+              className="w-full text-center text-[12px] font-medium text-[#84817B] hover:text-[#181817] hover:underline"
+            >
+              Mark delivered manually
+            </button>
+          </div>
+        );
+      }
     } else if (order.delivery_status === "delivered") {
       if (ps.isFullyVerified) {
         actionEl = (
@@ -722,6 +832,71 @@ export default function DeliveriesPage() {
         </div>
       )}
 
+      {/* Rider "Back at restaurant" button when finished delivering all orders */}
+      {(() => {
+        const returningRiders = riders.filter(
+          (r) => getRiderStatus(r).state === "returning"
+        );
+        const myReturningRider =
+          role === "rider"
+            ? returningRiders.find((r) => r.profile_id === currentUserId)
+            : null;
+
+        if (myReturningRider) {
+          return (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+              <div>
+                <div className="text-[14px] font-semibold text-amber-950">
+                  Returning to restaurant
+                </div>
+                <div className="text-[12px] text-amber-900/80">
+                  Tap when you arrive back at Bella Bite so the counter knows you are free.
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={busyId === myReturningRider.id}
+                onClick={() => markRiderBackAtShop(myReturningRider)}
+                className="inline-flex h-11 items-center justify-center rounded-xl bg-emerald-700 px-5 text-[14px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
+              >
+                {busyId === myReturningRider.id ? "Updating..." : "Back at restaurant"}
+              </button>
+            </div>
+          );
+        }
+
+        if (isManagerOrAdmin && returningRiders.length > 0) {
+          return (
+            <div className="mb-5 space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
+              <div className="text-[13px] font-semibold text-amber-950">
+                Returning to shop (cannot be assigned yet)
+              </div>
+              <div className="divide-y divide-amber-200/60">
+                {returningRiders.map((r) => (
+                  <div
+                    key={r.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <span className="text-[14px] font-medium text-[#181817]">
+                      {r.full_name}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyId === r.id}
+                      onClick={() => markRiderBackAtShop(r)}
+                      className="inline-flex h-9 items-center rounded-lg bg-emerald-700 px-3.5 text-[13px] font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+                    >
+                      Mark back at shop
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        }
+        return null;
+      })()}
+
       {/* Batch assignment bar when unassigned orders are selected */}
       {selectedOrders.length > 0 && isManagerOrAdmin && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B83B1F]/30 bg-[#FDF2F0] px-4 py-3">
@@ -834,29 +1009,18 @@ export default function DeliveriesPage() {
         <form onSubmit={confirmAssignRider} className="space-y-4">
           <div className="space-y-2">
             {sortedRidersForModal.map((r) => {
-              const isOffline = r.availability === "offline";
-              const activeList = getRiderActiveOrders(r.id);
-              const areas = Array.from(
-                new Set(activeList.map((o) => getShortArea(o.delivery_address)))
-              ).join(", ");
-              const statusText = isOffline
-                ? "Off duty"
-                : activeList.length === 0
-                ? "Free"
-                : `${activeList.length} order${activeList.length === 1 ? "" : "s"} out${
-                    areas ? ` · ${areas}` : ""
-                  }`;
+              const info = getRiderStatus(r);
               const selected = selectedRiderId === r.id;
 
               return (
                 <button
                   key={r.id}
                   type="button"
-                  disabled={isOffline}
+                  disabled={!info.canAssign}
                   onClick={() => setSelectedRiderId(r.id)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
-                    isOffline
-                      ? "cursor-not-allowed border-black/[0.06] bg-[#F7F7F5] opacity-55"
+                    !info.canAssign
+                      ? "cursor-not-allowed border-black/[0.06] bg-[#F7F7F5] opacity-60"
                       : selected
                       ? "border-[#B83B1F] bg-[#FDF2F0]"
                       : "border-black/[0.08] bg-white hover:bg-[#F7F7F5]"
@@ -872,14 +1036,16 @@ export default function DeliveriesPage() {
                   </div>
                   <span
                     className={`shrink-0 text-right text-[12px] font-medium ${
-                      isOffline
-                        ? "text-[#84817B]"
-                        : activeList.length === 0
+                      info.state === "free"
                         ? "text-emerald-700"
-                        : "text-amber-800"
+                        : info.state === "ready_at_shop"
+                        ? "text-sky-700"
+                        : info.state === "offline"
+                        ? "text-[#84817B]"
+                        : "text-rose-700"
                     }`}
                   >
-                    {statusText}
+                    {info.label}
                   </span>
                 </button>
               );
