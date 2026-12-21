@@ -85,10 +85,7 @@ export default function PhysicalStockCountsPage() {
   };
 
   return (
-    <AppShell
-      title="Physical Stock Counts"
-      subtitle="Compare actual kitchen counts with system quantities and record approved adjustments with reasons"
-    >
+    <AppShell title="Count stock">
       {!isConfigured && <SetupBanner />}
       <SectionTabs tabs={INVENTORY_TABS} />
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}

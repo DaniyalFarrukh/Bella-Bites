@@ -69,8 +69,7 @@ export default function StockMovementsPage() {
 
   return (
     <AppShell
-      title="Stock Movements Ledger"
-      subtitle="Complete audit trail for purchases, recipe consumption, add-ons, wastage, and adjustments"
+      title="Stock history"
       actions={
         <button
           type="button"

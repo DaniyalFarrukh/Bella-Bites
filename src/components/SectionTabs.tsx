@@ -61,16 +61,15 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
 }
 
 export const INVENTORY_TABS: SectionTab[] = [
-  { href: "/inventory", label: "Stock levels" },
+  { href: "/inventory", label: "In stock now" },
   { href: "/inventory/receiving", label: "Receive stock" },
-  { href: "/inventory/movements", label: "Stock ledger" },
+  { href: "/inventory/movements", label: "Stock history" },
   { href: "/inventory/wastage", label: "Wastage" },
-  { href: "/inventory/counts", label: "Physical count" },
+  { href: "/inventory/counts", label: "Count stock" },
 ];
 
 export const PAYMENT_TABS: SectionTab[] = [
   { href: "/payments", label: "Reconciliation queue" },
-  { href: "/payments/followups", label: "Follow-up reminders" },
 ];
 
 export const RIDER_TABS: SectionTab[] = [

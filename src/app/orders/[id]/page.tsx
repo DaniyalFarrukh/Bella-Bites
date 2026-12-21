@@ -269,7 +269,7 @@ function OrderDetailsContent() {
             <button
               type="button"
               onClick={() => setAddItemOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#181817] px-3 py-2 text-xs font-semibold text-[#181817]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#181817] px-3 py-2 text-xs font-semibold text-white hover:bg-[#2F2E2C]"
             >
               <Plus className="h-3.5 w-3.5" /> Add Item
             </button>

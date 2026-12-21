@@ -60,8 +60,6 @@ function ReceiptContent() {
     return <div className="p-10 text-center text-sm text-rose-700">Order not found.</div>;
   }
 
-  const isUnpaid = order.payment_status !== "verified";
-
   return (
     <div className="min-h-screen bg-[#F7F7F5] py-8 px-4">
       <div className="no-print mx-auto mb-4 flex max-w-[380px] items-center justify-between">
@@ -129,6 +127,24 @@ function ReceiptContent() {
               <span>{order.customer_name}</span>
             </div>
           )}
+          {order.customer_phone && (
+            <div className="flex justify-between">
+              <span>Phone:</span>
+              <span className="font-semibold">{order.customer_phone}</span>
+            </div>
+          )}
+          {order.order_type === "delivery" && order.delivery_address && (
+            <div className="pt-0.5">
+              <div className="text-stone-600">Delivery Address:</div>
+              <div className="font-semibold break-words">{order.delivery_address}</div>
+            </div>
+          )}
+          {order.order_type === "delivery" && order.delivery_instructions && (
+            <div className="pt-0.5">
+              <div className="text-stone-600">Delivery Note:</div>
+              <div className="break-words">{order.delivery_instructions}</div>
+            </div>
+          )}
         </div>
 
         <div className="border-b border-dashed border-stone-400 py-3">
@@ -194,17 +210,7 @@ function ReceiptContent() {
             <span>Method:</span>
             <span className="uppercase">{order.preferred_payment_method?.replace("_", " ") || "—"}</span>
           </div>
-          <div className="flex justify-between">
-            <span>Payment Status:</span>
-            <span className="font-semibold uppercase">{order.payment_status.replace("_", " ")}</span>
-          </div>
         </div>
-
-        {isUnpaid && (
-          <div className="mt-3 border-2 border-black p-2 text-center text-[11px] font-semibold uppercase">
-            PAYMENT {order.payment_status.replace("_", " ")} — NOT YET VERIFIED
-          </div>
-        )}
 
         <p className="mt-4 text-center text-[10px] text-stone-700">
           {settings?.receipt_footer || "Thank you for dining with Bella Bite!"}

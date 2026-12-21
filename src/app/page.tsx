@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import {
   Area,
@@ -14,12 +15,10 @@ import {
 } from "recharts";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
-import { StatusBadge } from "@/components/StatusBadge";
 import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
-import { formatQuantity } from "@/lib/domain/units";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type {
   Ingredient,
@@ -28,9 +27,70 @@ import type {
   RestaurantTable,
   RiderSettlement,
   StockMovement,
+  UnitCode,
 } from "@/types/database";
 
+function formatSingleUnit(qty: number, baseUnit: UnitCode): string {
+  const n = Number(qty || 0);
+  if (baseUnit === "g" && Math.abs(n) >= 1000) {
+    return `${Number((n / 1000).toFixed(2))} kg`;
+  }
+  if (baseUnit === "ml" && Math.abs(n) >= 1000) {
+    return `${Number((n / 1000).toFixed(2))} L`;
+  }
+  return `${Number(n.toFixed(2)).toLocaleString("en-PK")} ${baseUnit}`;
+}
+
+function getOrderPlaceLabel(order: Order): string {
+  if (order.order_type === "dine_in") {
+    return order.restaurant_tables?.table_number
+      ? `Table ${order.restaurant_tables.table_number}`
+      : "Dine-in";
+  }
+  if (order.order_type === "takeaway") return "Takeaway";
+  return "Delivery";
+}
+
+function getSimpleStatus(order: Order): { label: string; dot: string } {
+  if (order.status === "cancelled") {
+    return { label: "Cancelled", dot: "bg-rose-600" };
+  }
+  if (order.delivery_status === "delivered" && Number(order.balance_due) > 0) {
+    return { label: "Delivered", dot: "bg-[#84817B]" };
+  }
+  if (order.status === "completed") {
+    return { label: "Done", dot: "bg-emerald-600" };
+  }
+  if (order.status === "ready" || order.kitchen_status === "ready") {
+    return { label: "Ready", dot: "bg-emerald-600" };
+  }
+  if (order.status === "preparing" || order.kitchen_status === "preparing") {
+    return { label: "Cooking", dot: "bg-amber-500" };
+  }
+  return { label: "New", dot: "bg-sky-600" };
+}
+
+function getSimplePayment(order: Order): { label: string; className: string } {
+  if (order.status === "cancelled") {
+    return { label: "Cancelled", className: "text-[#84817B]" };
+  }
+  if (order.payment_status === "pending_verification") {
+    return { label: "To verify", className: "font-medium text-amber-700" };
+  }
+  if (order.payment_status === "verified" || Number(order.balance_due) <= 0) {
+    return { label: "Paid", className: "text-[#595753]" };
+  }
+  if (order.payment_status === "partially_paid") {
+    return { label: "Partly paid", className: "text-[#595753]" };
+  }
+  if (order.payment_status === "refunded") {
+    return { label: "Refunded", className: "text-[#84817B]" };
+  }
+  return { label: "Unpaid", className: "font-medium text-rose-700" };
+}
+
 export default function DashboardPage() {
+  const router = useRouter();
   const { isConfigured } = getSupabaseEnv();
   const [loading, setLoading] = useState(isConfigured);
   const [error, setError] = useState<string | null>(null);
@@ -147,7 +207,6 @@ export default function DashboardPage() {
   const dineInCount = orders.filter((o) => o.order_type === "dine_in").length;
   const takeawayCount = orders.filter((o) => o.order_type === "takeaway").length;
   const deliveryCount = orders.filter((o) => o.order_type === "delivery").length;
-  const totalOrdersCount = Math.max(1, dineInCount + takeawayCount + deliveryCount);
 
   const availableTables = tables.filter((t) => t.status === "available").length;
   const occupiedTables = tables.filter((t) => t.status === "occupied").length;
@@ -216,7 +275,7 @@ export default function DashboardPage() {
         <LoadingState />
       ) : (
         <div className="space-y-6">
-          {/* Quick Actions — One-tap daily restaurant tasks */}
+          {/* Quick Actions */}
           <div className="flex flex-wrap items-center gap-2">
             {[
               { href: "/orders/new?type=dine_in", label: "New dine-in order" },
@@ -224,7 +283,7 @@ export default function DashboardPage() {
               { href: "/orders/new?type=delivery", label: "New delivery" },
               { href: "/kitchen", label: "Kitchen board" },
               { href: "/inventory/receiving", label: "Receive stock" },
-              { href: "/payments", label: "Verify payments" },
+              { href: "/payments", label: "Check payments" },
             ].map((qa) => (
               <Link
                 key={qa.href}
@@ -236,7 +295,7 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          {/* Stat Row — Quiet typography, tabular figures, zero decorative icons */}
+          {/* Stat Row */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Today's sales"
@@ -246,7 +305,7 @@ export default function DashboardPage() {
             <StatCard
               label="Active orders"
               value={String(activeOrders.length)}
-              meta={`${dineInCount} dine-in, ${takeawayCount} takeaway, ${deliveryCount} delivery`}
+              meta={`${dineInCount} dine-in · ${takeawayCount} takeaway · ${deliveryCount} delivery`}
             />
             <StatCard
               label="Available tables"
@@ -254,18 +313,18 @@ export default function DashboardPage() {
               meta={`${occupiedTables} occupied, ${reservedTables} reserved`}
             />
             <StatCard
-              label="Low-stock items"
+              label="Low stock"
               value={String(lowStockIngredients.length)}
               meta={
                 lowStockIngredients.length > 0
-                  ? "Below minimum threshold"
+                  ? "Below minimum level"
                   : "All stock levels healthy"
               }
               alert={lowStockIngredients.length > 0}
             />
           </div>
 
-          {/* Primary Rhythm: Wide Chart (2 cols) + Compact Action Queues (1 col) */}
+          {/* Chart + Reconciliation Queue */}
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             {/* Sales Trend */}
             <div className="rounded-xl border border-black/[0.08] bg-white p-6 xl:col-span-2">
@@ -317,7 +376,7 @@ export default function DashboardPage() {
                       }}
                     />
                     <Area
-                      type="monotone"
+                      type="linear"
                       dataKey="sales"
                       stroke="#C9331A"
                       strokeWidth={2}
@@ -328,30 +387,20 @@ export default function DashboardPage() {
                 </ResponsiveContainer>
               </div>
 
-              {/* Order Mix — horizontal quiet bars instead of a redundant pie chart */}
-              <div className="mt-6 grid grid-cols-3 gap-4 border-t border-black/[0.06] pt-5">
-                {[
-                  { label: "Dine-in", count: dineInCount, color: "bg-[#C9331A]" },
-                  { label: "Takeaway", count: takeawayCount, color: "bg-[#595753]" },
-                  { label: "Delivery", count: deliveryCount, color: "bg-[#B5B2AC]" },
-                ].map((row) => (
-                  <div key={row.label}>
-                    <div className="flex items-baseline justify-between text-[12px]">
-                      <span className="text-[#595753]">{row.label}</span>
-                      <span className="font-mono font-medium tabular-nums text-[#181817]">
-                        {row.count}
-                      </span>
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#F1F0EC]">
-                      <div
-                        className={`h-full rounded-full ${row.color}`}
-                        style={{
-                          width: `${Math.round((row.count / totalOrdersCount) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
+              {/* Simple single line of order counts */}
+              <div className="mt-5 border-t border-black/[0.06] pt-4 text-[13px] text-[#595753]">
+                Dine-in{" "}
+                <span className="font-semibold tabular-nums text-[#181817]">
+                  {dineInCount}
+                </span>{" "}
+                · Takeaway{" "}
+                <span className="font-semibold tabular-nums text-[#181817]">
+                  {takeawayCount}
+                </span>{" "}
+                · Delivery{" "}
+                <span className="font-semibold tabular-nums text-[#181817]">
+                  {deliveryCount}
+                </span>
               </div>
             </div>
 
@@ -392,14 +441,14 @@ export default function DashboardPage() {
                   href="/payments"
                   className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#C9331A] transition-colors hover:text-[#AE2912]"
                 >
-                  Open payment reconciliation
+                  Check payments
                   <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.6} />
                 </Link>
               </div>
             </div>
           </div>
 
-          {/* Bottom Split: Recent Orders Table + Low-Stock & Movements */}
+          {/* Bottom Split: Recent Orders Table + Low Stock */}
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
             <div className="rounded-xl border border-black/[0.08] bg-white p-6 xl:col-span-2">
               <div className="mb-4 flex items-center justify-between">
@@ -425,34 +474,44 @@ export default function DashboardPage() {
                     <thead className="border-b border-black/[0.08] text-[12px] text-[#84817B]">
                       <tr>
                         <th className="pb-2.5 font-medium">Order</th>
-                        <th className="pb-2.5 font-medium">Type</th>
                         <th className="pb-2.5 font-medium">Status</th>
                         <th className="pb-2.5 font-medium">Payment</th>
                         <th className="pb-2.5 text-right font-medium">Total</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black/[0.05]">
-                      {orders.slice(0, 7).map((o) => (
-                        <tr key={o.id} className="transition-colors hover:bg-[#F7F7F5]/60">
-                          <td className="py-3 font-mono text-[12px] font-medium text-[#181817]">
-                            <Link href={`/orders/${o.id}`} className="hover:text-[#C9331A] hover:underline">
-                              #{o.order_number}
-                            </Link>
-                          </td>
-                          <td className="py-3">
-                            <StatusBadge status={o.order_type} />
-                          </td>
-                          <td className="py-3">
-                            <StatusBadge status={o.status} />
-                          </td>
-                          <td className="py-3">
-                            <StatusBadge status={o.payment_status} />
-                          </td>
-                          <td className="py-3 text-right font-mono text-[12px] font-medium tabular-nums text-[#181817]">
-                            {formatPKR(o.total_amount)}
-                          </td>
-                        </tr>
-                      ))}
+                      {orders.slice(0, 5).map((o) => {
+                        const status = getSimpleStatus(o);
+                        const payment = getSimplePayment(o);
+                        return (
+                          <tr
+                            key={o.id}
+                            onClick={() => router.push(`/orders/${o.id}`)}
+                            className="cursor-pointer transition-colors hover:bg-[#F7F7F5]/70"
+                          >
+                            <td className="py-3">
+                              <div className="font-semibold text-[#181817]">
+                                {getOrderPlaceLabel(o)}
+                              </div>
+                              <div className="text-[12px] text-[#84817B]">
+                                #{o.order_number}
+                              </div>
+                            </td>
+                            <td className="py-3">
+                              <span className="inline-flex items-center gap-2 text-[#181817]">
+                                <span className={`h-2 w-2 rounded-full ${status.dot}`} />
+                                {status.label}
+                              </span>
+                            </td>
+                            <td className={`py-3 ${payment.className}`}>
+                              {payment.label}
+                            </td>
+                            <td className="py-3 text-right font-medium tabular-nums text-[#181817]">
+                              {formatPKR(o.total_amount)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -462,7 +521,7 @@ export default function DashboardPage() {
             <div className="rounded-xl border border-black/[0.08] bg-white p-6">
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="text-[15px] font-semibold text-[#181817]">
-                  Stock watch
+                  Low stock
                 </h2>
                 <Link
                   href="/inventory"
@@ -505,12 +564,12 @@ export default function DashboardPage() {
                         <div className="truncate font-medium text-[#181817]">
                           {ing.name}
                         </div>
-                        <div className="text-[11px] text-[#84817B]">
-                          Min {formatQuantity(ing.minimum_stock_level, ing.base_unit_code)}
+                        <div className="text-[12px] text-[#84817B]">
+                          Min {formatSingleUnit(ing.minimum_stock_level, ing.base_unit_code)}
                         </div>
                       </div>
-                      <span className="shrink-0 font-mono text-[12px] font-medium tabular-nums text-rose-700">
-                        {formatQuantity(ing.current_quantity, ing.base_unit_code)}
+                      <span className="shrink-0 font-medium tabular-nums text-rose-700">
+                        {formatSingleUnit(ing.current_quantity, ing.base_unit_code)}
                       </span>
                     </div>
                   ))}

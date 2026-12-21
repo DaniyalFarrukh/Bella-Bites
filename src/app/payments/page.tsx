@@ -1,28 +1,69 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, Download, MessageSquare, ShieldAlert, XCircle } from "lucide-react";
+import { Download, MoreHorizontal, ShieldAlert, XCircle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { PAYMENT_TABS, SectionTabs } from "@/components/SectionTabs";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
-import { buildCsvContent, downloadCsvFile, generatePaymentReminderMessage } from "@/lib/domain/workflows";
+import { buildCsvContent, downloadCsvFile } from "@/lib/domain/workflows";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
-import type { Payment, PaymentMethod, PaymentStatus } from "@/types/database";
+import type { Payment, PaymentMethod } from "@/types/database";
+
+const METHOD_LABELS: Record<PaymentMethod, string> = {
+  cash: "Cash",
+  easypaisa: "Easypaisa",
+  jazzcash: "JazzCash",
+  bank_transfer: "Bank transfer",
+  mixed: "Mixed",
+};
+
+const ORDER_TYPE_LABELS: Record<string, string> = {
+  dine_in: "Dine-in",
+  takeaway: "Takeaway",
+  delivery: "Delivery",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  unpaid: "Unpaid",
+  pending_verification: "Pending verification",
+  partially_paid: "Partly paid",
+  verified: "Paid",
+  failed: "Not received",
+  refunded: "Refunded",
+};
+
+interface PaymentWithItems extends Payment {
+  orders?: (Payment["orders"] & {
+    order_items?: Array<{
+      quantity: number;
+      item_name_snapshot: string;
+      variant_name_snapshot?: string | null;
+    }>;
+  }) | null;
+}
+
+type ViewTab = "pending" | "all";
 
 export default function PaymentsPage() {
   const { isConfigured } = getSupabaseEnv();
-  const [payments, setPayments] = useState<Payment[]>([]);
+  const [payments, setPayments] = useState<PaymentWithItems[]>([]);
   const [loading, setLoading] = useState(isConfigured);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [viewTab, setViewTab] = useState<ViewTab>("pending");
   const [methodFilter, setMethodFilter] = useState<"all" | PaymentMethod>("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | PaymentStatus>("all");
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    payment: Payment;
+    newStatus: "verified" | "failed";
+  } | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
   const loadData = useCallback(async () => {
     if (!isConfigured) {
@@ -33,13 +74,15 @@ export default function PaymentsPage() {
       const supabase = createClient();
       const { data, error: err } = await supabase
         .from("payments")
-        .select("*, orders(order_number, order_type, customer_name, customer_phone, total_amount, balance_due)")
+        .select(
+          "*, orders(order_number, order_type, customer_name, customer_phone, total_amount, balance_due, order_items(quantity, item_name_snapshot, variant_name_snapshot))"
+        )
         .order("paid_at", { ascending: false })
         .limit(300);
       if (err) throw err;
-      setPayments((data || []) as Payment[]);
+      setPayments((data || []) as PaymentWithItems[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load payments");
+      setError(e instanceof Error ? e.message : "Could not load payments. Try again.");
     } finally {
       setLoading(false);
     }
@@ -51,7 +94,30 @@ export default function PaymentsPage() {
 
   useRealtimeRefresh(["payments", "orders"], loadData, { enabled: isConfigured });
 
-  const verifyPayment = async (p: Payment, newStatus: "verified" | "failed") => {
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(e.target as Node)
+      ) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [openMenuId]);
+
+  const executeVerifyPayment = async () => {
+    if (!confirmAction) return;
+    const { payment: p, newStatus } = confirmAction;
     try {
       setError(null);
       setNotice(null);
@@ -66,204 +132,355 @@ export default function PaymentsPage() {
       });
       if (err) throw err;
       setNotice(
-        `Payment ${p.transaction_reference || p.id.slice(0, 8)} marked ${newStatus.toUpperCase()}.`
+        newStatus === "verified"
+          ? `Marked ${p.transaction_reference || formatPKR(p.amount)} as payment received.`
+          : `Marked ${p.transaction_reference || formatPKR(p.amount)} as not received — moved to the All tab as Failed.`
       );
+      setConfirmAction(null);
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Verification failed (Manager/Admin role required)");
+      setConfirmAction(null);
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Only Manager or Admin can confirm payments."
+      );
     }
   };
 
-  const createFollowup = async (p: Payment) => {
-    try {
-      setError(null);
-      const supabase = createClient();
-      const orderNum = p.orders?.order_number || "ORDER";
-      const message = generatePaymentReminderMessage({
-        orderNumber: orderNum,
-        pendingAmount: Number(p.orders?.balance_due || p.amount),
-      });
-      const { error: err } = await supabase.from("payment_followups").insert({
-        payment_id: p.id,
-        order_id: p.order_id,
-        status: "open",
-        contact_name: p.orders?.customer_name || p.sender_account_name || "Customer",
-        contact_phone: p.orders?.customer_phone || p.sender_phone || null,
-        contact_type: "customer",
-        channel: "whatsapp",
-        message_text: message,
-        next_followup_date: new Date().toISOString().slice(0, 10),
-      });
-      if (err) throw err;
-      setNotice(`Follow-up task added for order #${orderNum}. Open Follow-ups to copy reminder.`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to create follow-up");
-    }
-  };
-
+  const pendingPayments = payments.filter((p) => p.status === "pending_verification");
   const filtered = payments.filter((p) => {
+    if (viewTab === "pending" && p.status !== "pending_verification") return false;
     if (methodFilter !== "all" && p.payment_method !== methodFilter) return false;
-    if (statusFilter !== "all" && p.status !== statusFilter) return false;
     return true;
   });
 
-  const pendingEP = payments.filter((p) => p.payment_method === "easypaisa" && p.status === "pending_verification");
-  const pendingJC = payments.filter((p) => p.payment_method === "jazzcash" && p.status === "pending_verification");
-  const verifiedSum = payments.filter((p) => p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const pendingEP = pendingPayments.filter((p) => p.payment_method === "easypaisa");
+  const pendingJC = pendingPayments.filter((p) => p.payment_method === "jazzcash");
+  const verifiedSum = payments
+    .filter((p) => p.status === "verified")
+    .reduce((s, p) => s + Number(p.amount), 0);
 
   const exportCsv = () => {
     const csv = buildCsvContent(
-      ["Date", "Order #", "Method", "Reference", "Amount (PKR)", "Status", "Customer"],
-      filtered.map((p) => [
-        p.paid_at,
-        p.orders?.order_number || "",
-        p.payment_method,
-        p.transaction_reference || "",
-        p.amount,
-        p.status,
-        p.orders?.customer_name || "",
-      ])
+      [
+        "Date",
+        "Order #",
+        "Order Type",
+        "Items Ordered",
+        "Customer",
+        "Phone",
+        "Method",
+        "Reference",
+        "Amount (PKR)",
+        "Status",
+      ],
+      filtered.map((p) => {
+        const dt = new Date(p.paid_at);
+        const dateStr = isNaN(dt.getTime())
+          ? p.paid_at
+          : dt.toLocaleString("en-PK", {
+              year: "numeric",
+              month: "short",
+              day: "2-digit",
+              hour: "2-digit",
+              minute: "2-digit",
+            });
+        const itemsSummary = (p.orders?.order_items || [])
+          .map((item) => {
+            const variant = item.variant_name_snapshot
+              ? ` (${item.variant_name_snapshot.replace(/"/g, "in")})`
+              : "";
+            return `${item.quantity}x ${item.item_name_snapshot}${variant}`;
+          })
+          .join("; ");
+        const phone = p.orders?.customer_phone || p.sender_phone || "";
+        return [
+          dateStr,
+          p.orders?.order_number || "",
+          ORDER_TYPE_LABELS[p.orders?.order_type || ""] || p.orders?.order_type || "",
+          itemsSummary || "—",
+          p.orders?.customer_name || p.sender_account_name || "Walk-in",
+          phone,
+          METHOD_LABELS[p.payment_method] || p.payment_method,
+          p.transaction_reference || "—",
+          Number(p.amount || 0).toFixed(2),
+          STATUS_LABELS[p.status] || p.status,
+        ];
+      })
     );
     downloadCsvFile("bella-bites-payments.csv", csv);
   };
 
   return (
     <AppShell
-      title="Payment Reconciliation"
-      subtitle="Manual verification queue for Easypaisa, JazzCash & bank transfers — no automatic fake approvals"
+      title="Payments"
       actions={
-        <div className="flex gap-2">
-          <Link href="/payments/followups" className="inline-flex items-center gap-1.5 rounded-xl bg-[#181817] px-3 py-2 text-xs font-semibold text-[#181817]">
-            <MessageSquare className="h-3.5 w-3.5" /> Follow-up Queue
-          </Link>
-          <button type="button" onClick={exportCsv} className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-semibold">
-            <Download className="h-3.5 w-3.5" /> Export CSV
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={exportCsv}
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+        >
+          <Download className="h-3.5 w-3.5" strokeWidth={1.6} /> Export CSV
+        </button>
       }
     >
       {!isConfigured && <SetupBanner />}
       <SectionTabs tabs={PAYMENT_TABS} />
-      {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
-      {notice && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">{notice}</div>}
+      {error && (
+        <div className="mb-3">
+          <ErrorBanner message={error} onRetry={loadData} />
+        </div>
+      )}
+      {notice && (
+        <div className="mb-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
+          {notice}
+        </div>
+      )}
 
-      <div className="mb-4 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 text-xs text-amber-950">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-        <p>
-          <strong>Manual Verification Policy:</strong> Official Easypaisa/JazzCash APIs are not connected.
-          A transaction reference or screenshot alone never auto-verifies a payment. Managers must check the
-          provider merchant app directly before clicking <strong>Verify</strong>.
-        </p>
+      {/* Short warning */}
+      <div className="mb-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3.5 py-2 text-[13px] text-amber-950">
+        <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.7} />
+        <span>Check your Easypaisa, JazzCash or bank app before confirming.</span>
       </div>
 
-      {/* Summary Cards */}
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-green-200 bg-white p-4">
-          <div className="text-xs font-semibold text-green-800">Pending Easypaisa</div>
-          <div className="mt-1 text-2xl font-semibold text-green-950">{pendingEP.length}</div>
-          <div className="text-xs text-[#84817B]">{formatPKR(pendingEP.reduce((s, p) => s + Number(p.amount), 0))}</div>
+      {/* One slim summary row */}
+      <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-black/[0.08] py-2.5 text-[13px]">
+        <div>
+          <span className="text-[#84817B]">Pending Easypaisa: </span>
+          <span className="font-semibold tabular-nums text-[#181817]">
+            {pendingEP.length} ({formatPKR(pendingEP.reduce((s, p) => s + Number(p.amount), 0))})
+          </span>
         </div>
-        <div className="rounded-2xl border border-red-200 bg-white p-4">
-          <div className="text-xs font-semibold text-red-800">Pending JazzCash</div>
-          <div className="mt-1 text-2xl font-semibold text-red-950">{pendingJC.length}</div>
-          <div className="text-xs text-[#84817B]">{formatPKR(pendingJC.reduce((s, p) => s + Number(p.amount), 0))}</div>
+        <div>
+          <span className="text-[#84817B]">Pending JazzCash: </span>
+          <span className="font-semibold tabular-nums text-[#181817]">
+            {pendingJC.length} ({formatPKR(pendingJC.reduce((s, p) => s + Number(p.amount), 0))})
+          </span>
         </div>
-        <div className="rounded-2xl border border-emerald-200 bg-white p-4">
-          <div className="text-xs font-semibold text-emerald-800">Verified Received</div>
-          <div className="mt-1 text-2xl font-semibold text-emerald-950">{formatPKR(verifiedSum)}</div>
-          <div className="text-xs text-[#84817B]">Confirmed funds only</div>
+        <div>
+          <span className="text-[#84817B]">Verified received: </span>
+          <span className="font-semibold tabular-nums text-emerald-700">
+            {formatPKR(verifiedSum)}
+          </span>
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        <select value={methodFilter} onChange={(e) => setMethodFilter(e.target.value as "all" | PaymentMethod)} className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium">
-          <option value="all">All Methods</option>
+      {/* Pending / All tabs + Method filter */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setViewTab("pending")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+              viewTab === "pending"
+                ? "bg-[#181817] text-white"
+                : "text-[#595753] hover:bg-[#ECEBE7]"
+            }`}
+          >
+            Pending
+            <span className={viewTab === "pending" ? "text-white/75" : "text-[#84817B]"}>
+              {pendingPayments.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewTab("all")}
+            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+              viewTab === "all"
+                ? "bg-[#181817] text-white"
+                : "text-[#595753] hover:bg-[#ECEBE7]"
+            }`}
+          >
+            All
+            <span className={viewTab === "all" ? "text-white/75" : "text-[#84817B]"}>
+              {payments.length}
+            </span>
+          </button>
+        </div>
+
+        <select
+          value={methodFilter}
+          onChange={(e) => setMethodFilter(e.target.value as "all" | PaymentMethod)}
+          className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817]"
+        >
+          <option value="all">All methods</option>
           <option value="easypaisa">Easypaisa</option>
           <option value="jazzcash">JazzCash</option>
           <option value="cash">Cash</option>
-          <option value="bank_transfer">Bank Transfer</option>
-        </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as "all" | PaymentStatus)} className="rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-medium">
-          <option value="all">All Statuses</option>
-          <option value="pending_verification">Pending Verification</option>
-          <option value="verified">Verified</option>
-          <option value="failed">Failed</option>
-          <option value="partially_paid">Partially Paid</option>
+          <option value="bank_transfer">Bank transfer</option>
         </select>
       </div>
 
       {loading ? (
-        <LoadingState />
+        <LoadingState label="Loading payments..." />
       ) : filtered.length === 0 ? (
-        <EmptyState title="No payments match filters" description="Digital and cash payment records will appear here." />
+        <EmptyState
+          title={viewTab === "pending" ? "No pending payments" : "No payments found"}
+          description={
+            viewTab === "pending"
+              ? "Switch to the All tab to review completed or failed payments."
+              : "Payments recorded on orders will appear here."
+          }
+        />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+        <div className="bg-white">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+            <table className="w-full text-left text-[13px]">
+              <thead className="border-b border-black/[0.08] text-[12px] font-medium text-[#84817B]">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Order #</th>
-                  <th className="px-4 py-3 font-semibold">Method</th>
-                  <th className="px-4 py-3 font-semibold">Reference</th>
-                  <th className="px-4 py-3 font-semibold">Customer</th>
-                  <th className="px-4 py-3 text-right font-semibold">Amount</th>
-                  <th className="px-4 py-3 font-semibold">Status</th>
-                  <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                  <th className="px-4 py-2.5 font-medium">Order / Customer</th>
+                  <th className="px-4 py-2.5 font-medium">Method</th>
+                  <th className="px-4 py-2.5 font-medium">Reference</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+                  <th className="px-4 py-2.5 font-medium">Status</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-black/[0.05]">
-                {filtered.map((p) => (
-                  <tr key={p.id}>
-                    <td className="px-4 py-3 font-semibold text-[#C9331A]">
-                      <Link href={`/orders/${p.order_id}`} className="hover:underline">
-                        #{p.orders?.order_number || p.order_id.slice(0, 6)}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge status={p.payment_method} /></td>
-                    <td className="px-4 py-3 font-mono text-[11px]">{p.transaction_reference || "—"}</td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{p.orders?.customer_name || p.sender_account_name || "—"}</div>
-                      <div className="text-[11px] text-[#84817B]">{p.orders?.customer_phone || p.sender_phone || ""}</div>
-                    </td>
-                    <td className="px-4 py-3 text-right font-semibold">{formatPKR(p.amount)}</td>
-                    <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        {p.status === "pending_verification" && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => verifyPayment(p, "verified")}
-                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
-                            >
-                              <CheckCircle2 className="h-3 w-3" /> Verify
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => verifyPayment(p, "failed")}
-                              className="inline-flex items-center gap-1 rounded-lg border border-rose-300 px-2 py-1 text-[11px] font-semibold text-rose-700"
-                            >
-                              <XCircle className="h-3 w-3" /> Reject
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => createFollowup(p)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-[#595753]"
-                            >
-                              Follow-up
-                            </button>
-                          </>
+              <tbody className="divide-y divide-black/[0.07]">
+                {filtered.map((p) => {
+                  const isMenuOpen = openMenuId === p.id;
+                  return (
+                    <tr key={p.id} className="min-h-[60px]">
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/orders/${p.order_id}`}
+                          className="font-medium text-[#181817] hover:text-[#C9331A]"
+                        >
+                          #{p.orders?.order_number || p.order_id.slice(0, 6)} ·{" "}
+                          {p.orders?.customer_name || p.sender_account_name || "Customer"}
+                        </Link>
+                        {(p.orders?.customer_phone || p.sender_phone) && (
+                          <div className="mt-0.5 text-[12px] text-[#84817B]">
+                            {p.orders?.customer_phone || p.sender_phone}
+                          </div>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-4 py-3 text-[#181817]">
+                        {METHOD_LABELS[p.payment_method] || p.payment_method}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[12px] text-[#595753]">
+                        {p.transaction_reference || "—"}
+                      </td>
+                      <td className="px-4 py-3 text-right font-medium tabular-nums text-[#181817]">
+                        {formatPKR(p.amount)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={p.status} />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {p.status === "pending_verification" ? (
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmAction({ payment: p, newStatus: "verified" })
+                              }
+                              className="inline-flex h-8 items-center rounded-lg bg-[#C9331A] px-3 text-[12px] font-medium text-white hover:bg-[#AE2912]"
+                            >
+                              Payment received
+                            </button>
+                            <div
+                              className="relative"
+                              ref={isMenuOpen ? menuContainerRef : undefined}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setOpenMenuId(isMenuOpen ? null : p.id)}
+                                aria-label="More payment actions"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#595753] hover:bg-[#F1F0EC]"
+                              >
+                                <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+                              </button>
+                              {isMenuOpen && (
+                                <div
+                                  role="menu"
+                                  className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-black/[0.08] bg-white py-1 text-left shadow-lg"
+                                >
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      setConfirmAction({ payment: p, newStatus: "failed" });
+                                    }}
+                                    className="flex h-10 w-full items-center gap-2 px-3 text-[13px] text-rose-700 hover:bg-[#F7F7F5]"
+                                  >
+                                    <XCircle className="h-4 w-4" strokeWidth={1.6} />
+                                    Not received
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[12px] text-[#84817B]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
       )}
+
+      {/* Confirm Payment received / Not received */}
+      <Modal
+        open={Boolean(confirmAction)}
+        title={
+          confirmAction?.newStatus === "verified"
+            ? "Confirm payment received?"
+            : "Mark payment as not received?"
+        }
+        onClose={() => setConfirmAction(null)}
+      >
+        {confirmAction && (
+          <div className="space-y-4 text-[13px]">
+            <p className="text-[#595753]">
+              {confirmAction.newStatus === "verified" ? (
+                <>
+                  Only confirm if you see{" "}
+                  <strong>{formatPKR(confirmAction.payment.amount)}</strong>{" "}
+                  {confirmAction.payment.transaction_reference
+                    ? `(ref ${confirmAction.payment.transaction_reference}) `
+                    : ""}
+                  inside your {METHOD_LABELS[confirmAction.payment.payment_method]} or bank app.
+                </>
+              ) : (
+                <>
+                  This marks{" "}
+                  <strong>{formatPKR(confirmAction.payment.amount)}</strong> for order #
+                  {confirmAction.payment.orders?.order_number || ""} as not received.
+                </>
+              )}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmAction(null)}
+                className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeVerifyPayment}
+                className={`h-9 rounded-lg px-4 font-medium text-white ${
+                  confirmAction.newStatus === "verified"
+                    ? "bg-[#C9331A] hover:bg-[#AE2912]"
+                    : "bg-rose-700 hover:bg-rose-800"
+                }`}
+              >
+                {confirmAction.newStatus === "verified"
+                  ? "Yes, payment received"
+                  : "Yes, not received"}
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </AppShell>
   );
 }

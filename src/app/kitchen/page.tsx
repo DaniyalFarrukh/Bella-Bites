@@ -1,10 +1,9 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ChefHat, CheckCircle2, Clock, RefreshCw } from "lucide-react";
+import { ChefHat, CheckCircle2, ChevronDown, ChevronUp, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
-import { StatusBadge } from "@/components/StatusBadge";
 import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
@@ -13,12 +12,47 @@ import type { Order, OrderItem } from "@/types/database";
 
 type KitchenOrder = Order & { order_items?: OrderItem[] };
 
+// Reuses the app's existing late rule from Orders (mins >= 35)
+const LATE_MINUTES_THRESHOLD = 35;
+
+function getOrderTitle(order: KitchenOrder): string {
+  if (order.order_type === "dine_in") {
+    return order.restaurant_tables?.table_number
+      ? `Table ${order.restaurant_tables.table_number}`
+      : "Dine-in";
+  }
+  if (order.order_type === "takeaway") return "Takeaway";
+  return "Delivery";
+}
+
+function formatVariantLabel(raw: string): string {
+  return raw
+    .replace(/\s*\(\s*/g, " ")
+    .replace(/\s*\)\s*/g, "")
+    .replace(/"/g, "″")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function formatElapsed(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function getItemCount(order: KitchenOrder): number {
+  return (order.order_items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+}
+
 export default function KitchenPage() {
   const { isConfigured } = getSupabaseEnv();
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
   const [loading, setLoading] = useState(isConfigured);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [expandedReadyIds, setExpandedReadyIds] = useState<Record<string, boolean>>({});
   const [nowMs, setNowMs] = useState<number | null>(null);
 
   useEffect(() => {
@@ -43,7 +77,7 @@ export default function KitchenPage() {
       if (err) throw err;
       setOrders((data || []) as KitchenOrder[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load kitchen board");
+      setError(e instanceof Error ? e.message : "Could not load kitchen board. Try refreshing.");
     } finally {
       setLoading(false);
     }
@@ -61,27 +95,30 @@ export default function KitchenPage() {
 
   const startPreparing = async (order: KitchenOrder) => {
     try {
+      setBusyId(order.id);
       setError(null);
       setNotice(null);
       const supabase = createClient();
-      const { data, error: err } = await supabase.rpc("record_kitchen_preparation", {
+      const { error: err } = await supabase.rpc("record_kitchen_preparation", {
         p_order_id: order.id,
         p_order_item_ids: null,
         p_notes: "Started on Kitchen Display",
       });
       if (err) throw err;
-      setNotice(
-        `Order #${order.order_number} started. ${data?.stock_movements_created ?? 0} inventory deduction(s) recorded exactly once.`
-      );
+      setNotice(`Started cooking #${order.order_number}.`);
       await loadBoard();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start preparation");
+      setError(e instanceof Error ? e.message : "Could not start cooking. Please try again.");
+    } finally {
+      setBusyId(null);
     }
   };
 
   const markReady = async (order: KitchenOrder) => {
     try {
+      setBusyId(order.id);
       setError(null);
+      setNotice(null);
       const supabase = createClient();
       await supabase
         .from("order_items")
@@ -98,144 +135,292 @@ export default function KitchenPage() {
       }
       const { error: err } = await supabase.from("orders").update(patch).eq("id", order.id);
       if (err) throw err;
-      setNotice(`Order #${order.order_number} marked READY! Staff notified.`);
+      setNotice(`Order #${order.order_number} marked ready.`);
       await loadBoard();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to mark ready");
+      setError(e instanceof Error ? e.message : "Could not mark order ready. Please try again.");
+    } finally {
+      setBusyId(null);
     }
   };
 
+  const toggleReadyExpand = (orderId: string) => {
+    setExpandedReadyIds((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
+  };
+
+  const newOrders = orders.filter((o) => ["pending", "new"].includes(o.kitchen_status));
+  const preparingOrders = orders.filter((o) => o.kitchen_status === "preparing");
+  const readyOrders = orders.filter((o) => o.kitchen_status === "ready");
+
   const columns = [
-    { key: "new", title: "New Orders", items: orders.filter((o) => ["pending", "new"].includes(o.kitchen_status)) },
-    { key: "preparing", title: "Preparing", items: orders.filter((o) => o.kitchen_status === "preparing") },
-    { key: "ready", title: "Ready for Pickup / Dispatch", items: orders.filter((o) => o.kitchen_status === "ready") },
+    { key: "new" as const, title: "New", items: newOrders },
+    { key: "preparing" as const, title: "Preparing", items: preparingOrders },
+    { key: "ready" as const, title: "Ready", items: readyOrders },
   ];
 
   const elapsedMinutes = (iso: string) =>
     nowMs ? Math.max(1, Math.floor((nowMs - new Date(iso).getTime()) / 60000)) : 0;
 
+  const isNewEmpty = newOrders.length === 0;
+
+  const renderOrderItems = (order: KitchenOrder) => (
+    <div className="mt-3 space-y-2 border-t border-black/[0.06] pt-3">
+      {(order.order_items || []).map((item) => (
+        <div key={item.id}>
+          <div className="text-[15px] leading-snug text-[#181817]">
+            <span className="font-bold tabular-nums">{item.quantity}×</span>{" "}
+            <span>{item.item_name_snapshot}</span>
+            {item.variant_name_snapshot && (
+              <span className="ml-1.5 text-[14px] text-[#595753]">
+                {formatVariantLabel(item.variant_name_snapshot)}
+              </span>
+            )}
+          </div>
+          {(item.order_item_addons || []).map((a) => (
+            <div key={a.id} className="mt-0.5 pl-6 text-[13px] text-[#595753]">
+              + <span className="font-semibold">{a.quantity}×</span> {a.addon_name_snapshot}
+            </div>
+          ))}
+        </div>
+      ))}
+      {order.special_instructions && (
+        <div className="mt-2.5 rounded-lg bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-950">
+          Note: {order.special_instructions}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <AppShell
-      title="Kitchen Display Board"
-      subtitle="Real-time preparation tickets with single-shot atomic stock deduction"
+      title="Kitchen"
+      defaultSidebarCollapsed
       actions={
         <div className="flex items-center gap-2">
-          <span className="rounded-full border border-black/[0.08] bg-white px-2.5 py-1 text-[11px] font-semibold">
-            {rtState === "live" ? "Realtime live" : "Polling fallback"}
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#595753]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                rtState === "live" ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+            />
+            {rtState === "live" ? "Live" : "Refreshing automatically"}
           </span>
           <button
             type="button"
             onClick={loadBoard}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-semibold"
+            aria-label="Refresh kitchen board"
+            title="Refresh"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-black/[0.1] bg-white text-[#595753] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817]"
           >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
+            <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
           </button>
         </div>
       }
     >
       {!isConfigured && <SetupBanner />}
-      {error && <div className="mb-4"><ErrorBanner message={error} onRetry={loadBoard} /></div>}
+      {error && (
+        <div className="mb-4">
+          <ErrorBanner message={error} onRetry={loadBoard} />
+        </div>
+      )}
       {notice && (
-        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">
+        <div className="mb-4 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
           {notice}
         </div>
       )}
 
       {loading ? (
-        <LoadingState />
+        <LoadingState label="Loading kitchen board..." />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {columns.map((col) => (
-            <div key={col.key} className="rounded-2xl border border-black/[0.08] bg-[#F1F0EC]/60 p-3">
-              <div className="mb-3 flex items-center justify-between px-1">
-                <h2 className="text-sm font-semibold text-[#181817]">{col.title}</h2>
-                <span className="rounded-full bg-[#181817] px-2 py-0.5 text-[11px] font-semibold text-[#F1F0EC]">
-                  {col.items.length}
-                </span>
-              </div>
+        <div
+          className={`grid grid-cols-1 gap-6 ${
+            isNewEmpty
+              ? "md:grid-cols-[120px_minmax(0,1fr)_minmax(0,1fr)] lg:grid-cols-[140px_minmax(0,1fr)_minmax(0,1fr)]"
+              : "md:grid-cols-2 lg:grid-cols-3"
+          }`}
+        >
+          {columns.map((col) => {
+            const narrowNew = col.key === "new" && isNewEmpty;
+            const headerStyle =
+              col.key === "preparing"
+                ? {
+                    bar: "border-b-2 border-amber-500 bg-amber-50/80 px-3 py-2.5 rounded-t-lg",
+                    title: "text-[16px] font-bold text-amber-950",
+                    iconWrap: "flex h-7 w-7 items-center justify-center rounded-lg bg-amber-200/80 text-amber-900",
+                    badge: "min-w-[26px] rounded-full bg-amber-500 px-2 py-0.5 text-center text-[13px] font-bold text-white",
+                    cardStripe: "border-l-4 border-l-amber-500",
+                  }
+                : col.key === "ready"
+                ? {
+                    bar: "border-b-2 border-emerald-600 bg-emerald-50/80 px-3 py-2.5 rounded-t-lg",
+                    title: "text-[16px] font-bold text-emerald-950",
+                    iconWrap: "flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-200/80 text-emerald-900",
+                    badge: "min-w-[26px] rounded-full bg-emerald-600 px-2 py-0.5 text-center text-[13px] font-bold text-white",
+                    cardStripe: "border-l-4 border-l-emerald-600",
+                  }
+                : {
+                    bar: "border-b-2 border-sky-400 bg-sky-50/70 px-2.5 py-2.5 rounded-t-lg",
+                    title: "text-[15px] font-semibold text-sky-950",
+                    iconWrap: "flex h-7 w-7 items-center justify-center rounded-lg bg-sky-100 text-sky-800",
+                    badge: "min-w-[24px] rounded-full bg-sky-500 px-2 py-0.5 text-center text-[12px] font-bold text-white",
+                    cardStripe: "border-l-4 border-l-sky-500",
+                  };
 
-              <div className="space-y-3">
-                {col.items.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-[#D4D2CC] p-6 text-center text-xs text-[#84817B]">
-                    No orders in this column
+            return (
+              <section key={col.key} className="min-w-0">
+                <div className={`mb-3 flex items-center justify-between gap-2 ${headerStyle.bar}`}>
+                  <div className="flex min-w-0 items-center gap-2">
+                    {!narrowNew && (
+                      <span className={headerStyle.iconWrap}>
+                        {col.key === "preparing" ? (
+                          <ChefHat className="h-4 w-4" strokeWidth={2} />
+                        ) : col.key === "ready" ? (
+                          <CheckCircle2 className="h-4 w-4" strokeWidth={2} />
+                        ) : (
+                          <span className="h-2.5 w-2.5 rounded-full bg-sky-600" />
+                        )}
+                      </span>
+                    )}
+                    <h2 className={`truncate ${headerStyle.title}`}>{col.title}</h2>
                   </div>
+                  <span className={`shrink-0 tabular-nums ${headerStyle.badge}`}>
+                    {col.items.length}
+                  </span>
+                </div>
+
+                {col.items.length === 0 ? (
+                  <p className="py-4 text-[13px] text-[#84817B]">
+                    {narrowNew ? "None" : "No orders"}
+                  </p>
                 ) : (
-                  col.items.map((order) => (
-                    <div
-                      key={order.id}
-                      className="rounded-2xl border border-black/[0.08] bg-white p-4 shadow-xs"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <div className="text-base font-semibold text-[#C9331A]">
-                            #{order.order_number}
+                  <div className="space-y-3">
+                    {col.items.map((order) => {
+                      const mins = elapsedMinutes(order.created_at);
+                      const isLate = mins >= LATE_MINUTES_THRESHOLD;
+                      const missingStock =
+                        (col.key === "preparing" || col.key === "ready") &&
+                        (order.order_items || []).some((item) => !item.inventory_deducted);
+                      const isReadyExpanded = Boolean(expandedReadyIds[order.id]);
+                      const itemCount = getItemCount(order);
+                      const isBusy = busyId === order.id;
+
+                      if (col.key === "ready") {
+                        return (
+                          <div
+                            key={order.id}
+                            className={`rounded-xl border border-black/[0.08] bg-white ${headerStyle.cardStripe}`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => toggleReadyExpand(order.id)}
+                              aria-expanded={isReadyExpanded}
+                              className="flex w-full items-start justify-between gap-3 p-4 text-left"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[18px] font-semibold leading-tight text-[#181817]">
+                                  {getOrderTitle(order)}
+                                </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#84817B]">
+                                  <span>#{order.order_number}</span>
+                                  <span>·</span>
+                                  <span>
+                                    {itemCount} item{itemCount === 1 ? "" : "s"}
+                                  </span>
+                                  {missingStock && (
+                                    <span className="rounded bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-800">
+                                      Stock not updated
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-2">
+                                <span
+                                  className={`text-[14px] font-medium tabular-nums ${
+                                    isLate ? "text-[#C9331A]" : "text-[#595753]"
+                                  }`}
+                                >
+                                  {mins > 0 ? formatElapsed(mins) : "—"}
+                                </span>
+                                {isReadyExpanded ? (
+                                  <ChevronUp className="h-4 w-4 text-[#84817B]" />
+                                ) : (
+                                  <ChevronDown className="h-4 w-4 text-[#84817B]" />
+                                )}
+                              </div>
+                            </button>
+
+                            {isReadyExpanded && (
+                              <div className="px-4 pb-4">{renderOrderItems(order)}</div>
+                            )}
                           </div>
-                          <div className="mt-0.5 flex items-center gap-1.5">
-                            <StatusBadge status={order.order_type} />
-                            {order.restaurant_tables?.table_number && (
-                              <span className="text-xs font-semibold text-[#181817]">
-                                {order.restaurant_tables.table_number}
-                              </span>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={order.id}
+                          className={`rounded-xl border border-black/[0.08] bg-white p-4 ${headerStyle.cardStripe}`}
+                        >
+                          {/* Card header */}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="text-[20px] font-semibold leading-tight text-[#181817]">
+                                {getOrderTitle(order)}
+                              </div>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-[#84817B]">
+                                <span>#{order.order_number}</span>
+                                {missingStock && (
+                                  <span className="rounded bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-800">
+                                    Stock not updated
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 text-[15px] font-semibold tabular-nums ${
+                                isLate ? "text-[#C9331A]" : "text-[#595753]"
+                              }`}
+                            >
+                              {mins > 0 ? formatElapsed(mins) : "—"}
+                            </span>
+                          </div>
+
+                          {/* Items, add-ons, notes */}
+                          {renderOrderItems(order)}
+
+                          {/* Large tap-friendly action button */}
+                          <div className="mt-4">
+                            {col.key === "new" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => startPreparing(order)}
+                                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#C9331A] text-[15px] font-semibold text-white transition-colors hover:bg-[#AE2912] disabled:opacity-60"
+                              >
+                                <ChefHat className="h-5 w-5" strokeWidth={1.75} />
+                                {isBusy ? "Starting..." : "Start cooking"}
+                              </button>
+                            )}
+                            {col.key === "preparing" && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => markReady(order)}
+                                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 text-[15px] font-semibold text-white transition-colors hover:bg-emerald-800 disabled:opacity-60"
+                              >
+                                <CheckCircle2 className="h-5 w-5" strokeWidth={1.75} />
+                                {isBusy ? "Updating..." : "Mark ready"}
+                              </button>
                             )}
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-[#F7F7F5] px-2 py-1 text-[11px] font-semibold text-[#84817B]">
-                          <Clock className="h-3 w-3" /> {elapsedMinutes(order.created_at)}m
-                        </span>
-                      </div>
-
-                      <div className="mt-3 space-y-1.5 border-t border-[#F1F0EC] pt-2.5 text-xs">
-                        {(order.order_items || []).map((item) => (
-                          <div key={item.id}>
-                            <div className="flex justify-between font-semibold text-[#181817]">
-                              <span>
-                                {item.quantity}x {item.item_name_snapshot}
-                                {item.variant_name_snapshot ? ` (${item.variant_name_snapshot})` : ""}
-                              </span>
-                              {item.inventory_deducted && (
-                                <span className="text-[10px] font-semibold text-emerald-700">✓ Stock</span>
-                              )}
-                            </div>
-                            {(item.order_item_addons || []).map((a) => (
-                              <div key={a.id} className="pl-3 text-[11px] text-[#84817B]">
-                                + {a.quantity}x {a.addon_name_snapshot}
-                              </div>
-                            ))}
-                          </div>
-                        ))}
-                        {order.special_instructions && (
-                          <div className="mt-2 rounded-lg bg-amber-50 p-2 text-[11px] font-medium text-[#595753]">
-                            Note: {order.special_instructions}
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="mt-3 flex gap-2">
-                        {col.key === "new" && (
-                          <button
-                            type="button"
-                            onClick={() => startPreparing(order)}
-                            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#C9331A] py-2 text-xs font-semibold text-white hover:bg-[#AE2912]"
-                          >
-                            <ChefHat className="h-3.5 w-3.5" /> Start &amp; Deduct Stock
-                          </button>
-                        )}
-                        {col.key === "preparing" && (
-                          <button
-                            type="button"
-                            onClick={() => markReady(order)}
-                            className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 py-2 text-xs font-semibold text-white hover:bg-emerald-800"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Mark Ready
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))
+                      );
+                    })}
+                  </div>
                 )}
-              </div>
-            </div>
-          ))}
+              </section>
+            );
+          })}
         </div>
       )}
     </AppShell>

@@ -147,10 +147,7 @@ export default function StockReceivingPage() {
   };
 
   return (
-    <AppShell
-      title="Stock Receiving"
-      subtitle="Receive purchased stock with automatic unit conversion (e.g. 10 kg → 10,000 g)"
-    >
+    <AppShell title="Receive stock">
       {!isConfigured && <SetupBanner />}
       <SectionTabs tabs={INVENTORY_TABS} />
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}

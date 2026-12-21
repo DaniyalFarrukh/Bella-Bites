@@ -135,10 +135,7 @@ export default function WastagePage() {
   };
 
   return (
-    <AppShell
-      title="Wastage Management"
-      subtitle="Log expired, damaged, or cancelled prepared items without duplicating stock deductions"
-    >
+    <AppShell title="Wastage">
       {!isConfigured && <SetupBanner />}
       <SectionTabs tabs={INVENTORY_TABS} />
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}

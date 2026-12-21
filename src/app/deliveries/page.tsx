@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Clock, RefreshCw } from "lucide-react";
+import { CheckCircle2, Clock, Phone, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { RIDER_TABS, SectionTabs } from "@/components/SectionTabs";
@@ -31,9 +31,17 @@ interface DeliveryPaymentInfo {
   status: string;
 }
 
-function shortArea(address: string | null): string {
+function getShortArea(address: string | null): string {
   if (!address) return "Mansehra";
   return address.split(",")[0].trim() || "Mansehra";
+}
+
+function isOrderActiveForRider(order: Order): boolean {
+  return (
+    Boolean(order.rider_id) &&
+    !["delivered", "cancelled", "failed_delivery"].includes(order.delivery_status) &&
+    order.status !== "cancelled"
+  );
 }
 
 function getTopLine(order: Order): string {
@@ -70,11 +78,16 @@ export default function DeliveriesPage() {
 
   const [loading, setLoading] = useState(isConfigured);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [assigningBatch, setAssigningBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [assignModalOrder, setAssignModalOrder] = useState<Order | null>(null);
+  // Multi-select unassigned orders for batch rider assignment
+  const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  // Modal targets one or more orders
+  const [assignModalOrders, setAssignModalOrders] = useState<Order[]>([]);
   const [selectedRiderId, setSelectedRiderId] = useState("");
+
   const [deliverModalOrder, setDeliverModalOrder] = useState<Order | null>(null);
   const [collectedMethod, setCollectedMethod] = useState<"cash" | "easypaisa" | "jazzcash" | "none">("cash");
   const [collectedAmount, setCollectedAmount] = useState("");
@@ -134,7 +147,7 @@ export default function DeliveriesPage() {
       }
       setPaymentsByOrder(pMap);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load deliveries");
+      setError(e instanceof Error ? e.message : "Could not load deliveries.");
     } finally {
       setLoading(false);
     }
@@ -148,57 +161,99 @@ export default function DeliveriesPage() {
     enabled: isConfigured,
   });
 
+  // Compute live rider workload strictly from active delivery orders
+  const getRiderActiveOrders = (riderId: string): Order[] =>
+    orders.filter((o) => o.rider_id === riderId && isOrderActiveForRider(o));
+
+  const sortedRidersForModal = [...riders].sort((a, b) => {
+    const aOffline = a.availability === "offline" ? 1 : 0;
+    const bOffline = b.availability === "offline" ? 1 : 0;
+    if (aOffline !== bOffline) return aOffline - bOffline;
+    const aCount = getRiderActiveOrders(a.id).length;
+    const bCount = getRiderActiveOrders(b.id).length;
+    if (aCount !== bCount) return aCount - bCount;
+    return a.full_name.localeCompare(b.full_name);
+  });
+
+  const openAssignModal = (targetOrders: Order[]) => {
+    setAssignModalOrders(targetOrders);
+    const firstOnDuty = sortedRidersForModal.find((r) => r.availability !== "offline");
+    setSelectedRiderId(firstOnDuty?.id || "");
+  };
+
+  // Assign one or more orders to the selected rider using the exact existing per-order action
   const confirmAssignRider = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!assignModalOrder || !selectedRiderId) return;
-    setBusyId(assignModalOrder.id);
+    if (assignModalOrders.length === 0 || !selectedRiderId) return;
+    setAssigningBatch(true);
     setError(null);
     setNotice(null);
+
+    const riderName = riders.find((r) => r.id === selectedRiderId)?.full_name || "Rider";
+    const succeeded: string[] = [];
+    const failed: string[] = [];
+
     try {
       const supabase = createClient();
       const {
         data: { user },
       } = await supabase.auth.getUser();
 
-      await supabase
-        .from("rider_assignments")
-        .update({ is_current: false, unassigned_at: new Date().toISOString() })
-        .eq("order_id", assignModalOrder.id)
-        .eq("is_current", true);
+      for (const targetOrder of assignModalOrders) {
+        try {
+          await supabase
+            .from("rider_assignments")
+            .update({ is_current: false, unassigned_at: new Date().toISOString() })
+            .eq("order_id", targetOrder.id)
+            .eq("is_current", true);
 
-      const cashExpected =
-        assignModalOrder.preferred_payment_method === "cash"
-          ? Number(assignModalOrder.total_amount)
-          : 0;
+          const cashExpected =
+            targetOrder.preferred_payment_method === "cash"
+              ? Number(targetOrder.total_amount)
+              : 0;
 
-      await supabase.from("rider_assignments").insert({
-        order_id: assignModalOrder.id,
-        rider_id: selectedRiderId,
-        is_current: true,
-        delivery_status: "rider_assigned",
-        assigned_by: user?.id || null,
-        cash_expected: cashExpected,
-        notes:
-          cashExpected === 0
-            ? `Digital payment (${assignModalOrder.preferred_payment_method}) — do not collect cash`
-            : "Cash on Delivery (COD)",
-      });
+          const { error: aErr } = await supabase.from("rider_assignments").insert({
+            order_id: targetOrder.id,
+            rider_id: selectedRiderId,
+            is_current: true,
+            delivery_status: "rider_assigned",
+            assigned_by: user?.id || null,
+            cash_expected: cashExpected,
+            notes:
+              cashExpected === 0
+                ? `Digital payment (${targetOrder.preferred_payment_method}) — do not collect cash`
+                : "Cash on Delivery (COD)",
+          });
+          if (aErr) throw aErr;
 
-      const { error: err } = await supabase
-        .from("orders")
-        .update({ rider_id: selectedRiderId, delivery_status: "rider_assigned" })
-        .eq("id", assignModalOrder.id);
-      if (err) throw err;
+          const { error: oErr } = await supabase
+            .from("orders")
+            .update({ rider_id: selectedRiderId, delivery_status: "rider_assigned" })
+            .eq("id", targetOrder.id);
+          if (oErr) throw oErr;
 
-      const riderName = riders.find((r) => r.id === selectedRiderId)?.full_name || "Rider";
-      setNotice(`${riderName} assigned to #${assignModalOrder.order_number}.`);
-      setAssignModalOrder(null);
+          succeeded.push(`#${targetOrder.order_number}`);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : "unknown error";
+          failed.push(`#${targetOrder.order_number} (${reason})`);
+        }
+      }
+
+      if (succeeded.length > 0) {
+        setNotice(
+          `Assigned ${succeeded.length} order${succeeded.length === 1 ? "" : "s"} (${succeeded.join(", ")}) to ${riderName}.`
+        );
+      }
+      if (failed.length > 0) {
+        setError(`Could not assign: ${failed.join(", ")}.`);
+      }
+
+      setAssignModalOrders([]);
+      setSelectedOrderIds([]);
       setSelectedRiderId("");
       await loadData();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to assign rider");
     } finally {
-      setBusyId(null);
+      setAssigningBatch(false);
     }
   };
 
@@ -228,7 +283,6 @@ export default function DeliveriesPage() {
       const amt = Number(collectedAmount || 0);
       const nowIso = new Date().toISOString();
 
-      // 1. Mark delivery completed
       const { error: oErr } = await supabase
         .from("orders")
         .update({
@@ -242,7 +296,6 @@ export default function DeliveriesPage() {
         .eq("id", deliverModalOrder.id);
       if (oErr) throw oErr;
 
-      // 2. Mark rider cash_collected so "Collect cash" button disappears immediately!
       if (collectedMethod === "cash" && amt > 0) {
         const existing = assignmentsByOrder[deliverModalOrder.id];
         await supabase
@@ -263,7 +316,6 @@ export default function DeliveriesPage() {
           .eq("is_current", true);
       }
 
-      // 3. Record payment entry as pending_verification
       if (collectedMethod !== "none" && amt > 0) {
         const { error: pErr } = await supabase.from("payments").insert({
           order_id: deliverModalOrder.id,
@@ -283,7 +335,7 @@ export default function DeliveriesPage() {
 
       setNotice(
         collectedMethod === "cash" && amt > 0
-          ? `Delivered! Recorded ${formatPKR(amt)} cash collected by rider. Collect cash option removed — awaiting handover in Cash settlements.`
+          ? `Delivered! Recorded ${formatPKR(amt)} cash collected by rider — awaiting handover in Cash settlements.`
           : collectedMethod !== "none" && amt > 0
           ? `Delivered! ${collectedMethod.toUpperCase()} payment of ${formatPKR(amt)} sent to Payments for manager verification.`
           : `Order #${deliverModalOrder.order_number} marked delivered (payment still unpaid).`
@@ -291,7 +343,7 @@ export default function DeliveriesPage() {
       setDeliverModalOrder(null);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to confirm delivery");
+      setError(e instanceof Error ? e.message : "Could not confirm delivery.");
     } finally {
       setBusyId(null);
     }
@@ -311,7 +363,7 @@ export default function DeliveriesPage() {
       setNotice(message);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update delivery status");
+      setError(e instanceof Error ? e.message : "Could not update delivery status.");
     } finally {
       setBusyId(null);
     }
@@ -362,15 +414,64 @@ export default function DeliveriesPage() {
     o.delivery_status === "cancelled" ||
     (o.delivery_status === "delivered" && Number(o.balance_due) <= 0);
 
+  const isUnassignedSelectable = (o: Order) =>
+    !o.rider_id && !["delivered", "cancelled"].includes(o.delivery_status) && o.status !== "cancelled";
+
   const activeDeliveries = orders.filter((o) => !isDone(o));
   const finishedDeliveries = orders.filter((o) => isDone(o));
   const isManagerOrAdmin = role === "admin" || role === "manager" || role === "cashier";
 
-  const renderCard = (order: Order) => {
+  // Split active deliveries: "On the way" grouped by rider vs other active deliveries
+  const onTheWayOrders = activeDeliveries.filter(
+    (o) => o.delivery_status === "dispatched" && Boolean(o.rider_id)
+  );
+  const otherActiveOrders = activeDeliveries.filter(
+    (o) => !(o.delivery_status === "dispatched" && Boolean(o.rider_id))
+  );
+
+  const onTheWayByRider = Array.from(
+    onTheWayOrders.reduce((map, o) => {
+      const rid = o.rider_id as string;
+      const list = map.get(rid) || [];
+      list.push(o);
+      map.set(rid, list);
+      return map;
+    }, new Map<string, Order[]>())
+  ).map(([riderId, list]) => {
+    const riderName =
+      list[0]?.riders?.full_name ||
+      riders.find((r) => r.id === riderId)?.full_name ||
+      "Rider";
+    const unpaidCashToCollect = list.reduce((sum, o) => {
+      const ps = getOrderPaymentState(o);
+      if (
+        o.preferred_payment_method === "cash" &&
+        !ps.isFullyVerified &&
+        !ps.riderAlreadyCollectedAllCash &&
+        ps.due > 0
+      ) {
+        return sum + ps.due;
+      }
+      return sum;
+    }, 0);
+    return { riderId, riderName, orders: list, unpaidCashToCollect };
+  });
+
+  const toggleSelectOrder = (orderId: string) => {
+    setSelectedOrderIds((prev) =>
+      prev.includes(orderId) ? prev.filter((id) => id !== orderId) : [...prev, orderId]
+    );
+  };
+
+  const selectedOrders = activeDeliveries.filter(
+    (o) => selectedOrderIds.includes(o.id) && isUnassignedSelectable(o)
+  );
+
+  const renderCard = (order: Order, showCheckbox = false) => {
     const ps = getOrderPaymentState(order);
     const isBusy = busyId === order.id;
+    const checked = selectedOrderIds.includes(order.id);
 
-    // Payment note line
     let payText = `${formatPKR(ps.total)} paid`;
     let payUrgent = false;
     if (order.status === "cancelled") {
@@ -394,18 +495,14 @@ export default function DeliveriesPage() {
       payUrgent = true;
     }
 
-    // Bottom action area — NEVER show "Collect cash" once rider collected cash or payment is digital/pending!
     let actionEl: React.ReactNode = null;
 
-    if (!order.rider_id && !["delivered", "cancelled"].includes(order.delivery_status)) {
+    if (isUnassignedSelectable(order)) {
       actionEl = (
         <button
           type="button"
           disabled={isBusy}
-          onClick={() => {
-            setAssignModalOrder(order);
-            setSelectedRiderId(riders[0]?.id || "");
-          }}
+          onClick={() => openAssignModal([order])}
           className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#B83B1F] text-[14px] font-semibold text-white transition-colors hover:bg-[#9E3118] disabled:opacity-60"
         >
           {isBusy ? "Updating..." : "Assign rider"}
@@ -441,7 +538,7 @@ export default function DeliveriesPage() {
           onClick={() => openDeliverModal(order)}
           className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#165A8E] text-[14px] font-semibold text-white transition-colors hover:bg-[#114873] disabled:opacity-60"
         >
-          {isBusy ? "Updating..." : "Delivered & paid"}
+          {isBusy ? "Updating..." : "Delivered"}
         </button>
       );
     } else if (order.delivery_status === "delivered") {
@@ -453,14 +550,13 @@ export default function DeliveriesPage() {
           </div>
         );
       } else if (ps.riderAlreadyCollectedAllCash) {
-        // Rider already collected cash -> NO "Collect cash" button!
         actionEl = isManagerOrAdmin ? (
           <button
             type="button"
             onClick={() => router.push("/riders/settlements")}
             className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-semibold text-[#181817] transition-colors hover:bg-[#ECEBE7]"
           >
-            Hand over in settlements
+            Record cash from rider
           </button>
         ) : (
           <div className="mt-5 flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-[13px] font-medium text-emerald-800">
@@ -469,7 +565,6 @@ export default function DeliveriesPage() {
           </div>
         );
       } else if (ps.isPendingDigital) {
-        // Digital payment waiting manager verification -> NO "Collect cash" button!
         actionEl = isManagerOrAdmin ? (
           <button
             type="button"
@@ -501,26 +596,52 @@ export default function DeliveriesPage() {
     return (
       <div
         key={order.id}
-        className="flex flex-col justify-between rounded-2xl border border-black/[0.08] bg-white p-5 transition-colors hover:border-black/[0.14]"
+        className={`flex flex-col justify-between rounded-2xl border bg-white p-5 transition-colors ${
+          checked
+            ? "border-[#B83B1F] ring-1 ring-[#B83B1F]/20"
+            : "border-black/[0.08] hover:border-black/[0.14]"
+        }`}
       >
-        <Link href={`/orders/${order.id}`} className="block">
-          <div className="text-[13px] font-semibold text-[#181817]">
-            {getTopLine(order)}
+        <div className="space-y-1.5">
+          <div className="flex items-start justify-between gap-2">
+            <div className="text-[12px] font-medium text-[#595753]">
+              {getTopLine(order)}
+            </div>
+            {showCheckbox && (
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggleSelectOrder(order.id)}
+                aria-label={`Select order #${order.order_number}`}
+                className="h-4 w-4 shrink-0 cursor-pointer accent-[#B83B1F]"
+              />
+            )}
           </div>
-          <div className="mt-2.5 text-[22px] font-semibold leading-tight tracking-tight text-[#181817]">
-            {order.customer_name || "Customer"}
-          </div>
-          <div className="mt-1 text-[13px] text-[#84817B]">
-            {shortArea(order.delivery_address)} &middot; #{order.order_number}
-          </div>
+          <Link href={`/orders/${order.id}`} className="block">
+            <div className="mt-1 text-[20px] font-semibold leading-tight tracking-tight text-[#181817] hover:text-[#C9331A]">
+              {order.customer_name || "Customer"}
+            </div>
+            <div className="mt-1 text-[13px] leading-snug text-[#595753]">
+              {order.delivery_address || "Address not set"} · #{order.order_number}
+            </div>
+          </Link>
+          {order.customer_phone && (
+            <a
+              href={`tel:${order.customer_phone.replace(/\s+/g, "")}`}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#181817] hover:text-[#C9331A]"
+            >
+              <Phone className="h-3.5 w-3.5 text-[#84817B]" strokeWidth={1.6} />
+              {order.customer_phone}
+            </a>
+          )}
           <div
-            className={`mt-3 text-[14px] font-semibold tabular-nums ${
+            className={`pt-1 text-[14px] font-semibold tabular-nums ${
               payUrgent ? "text-[#8C2312]" : "text-emerald-700"
             }`}
           >
             {payText}
           </div>
-        </Link>
+        </div>
 
         {actionEl}
       </div>
@@ -554,6 +675,31 @@ export default function DeliveriesPage() {
         </div>
       )}
 
+      {/* Batch assignment bar when unassigned orders are selected */}
+      {selectedOrders.length > 0 && isManagerOrAdmin && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B83B1F]/30 bg-[#FDF2F0] px-4 py-3">
+          <div className="text-[13px] font-medium text-[#181817]">
+            {selectedOrders.length} order{selectedOrders.length === 1 ? "" : "s"} selected
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSelectedOrderIds([])}
+              className="h-9 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#595753]"
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => openAssignModal(selectedOrders)}
+              className="h-9 rounded-lg bg-[#B83B1F] px-4 text-[13px] font-semibold text-white hover:bg-[#9E3118]"
+            >
+              Assign {selectedOrders.length} order{selectedOrders.length === 1 ? "" : "s"} to one rider
+            </button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <LoadingState />
       ) : activeDeliveries.length === 0 ? (
@@ -562,13 +708,51 @@ export default function DeliveriesPage() {
           description="Create a delivery order to assign a rider and dispatch it here."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {activeDeliveries.map(renderCard)}
+        <div className="space-y-8">
+          {/* Active orders not yet dispatched (waiting / ready / assigned / delivered pending cash) */}
+          {otherActiveOrders.length > 0 && (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {otherActiveOrders.map((order) =>
+                renderCard(order, isManagerOrAdmin && isUnassignedSelectable(order))
+              )}
+            </div>
+          )}
+
+          {/* On the way — grouped by rider */}
+          {onTheWayByRider.length > 0 && (
+            <div className="space-y-5">
+              <h2 className="text-[15px] font-semibold text-[#181817]">On the way</h2>
+              {onTheWayByRider.map((group) => (
+                <section
+                  key={group.riderId}
+                  className="space-y-3 rounded-2xl border border-black/[0.08] bg-[#F4F3F0]/60 p-4"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/[0.08] pb-2.5">
+                    <div className="flex items-baseline gap-2.5">
+                      <h3 className="text-[16px] font-semibold text-[#181817]">
+                        {group.riderName}
+                      </h3>
+                      <span className="text-[13px] text-[#595753]">
+                        {group.orders.length} order{group.orders.length === 1 ? "" : "s"} out
+                      </span>
+                    </div>
+                    <div className="text-[13px] font-semibold tabular-nums text-[#8C2312]">
+                      Cash to collect: {formatPKR(group.unpaidCashToCollect)}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    {group.orders.map((order) => renderCard(order, false))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
       {finishedDeliveries.length > 0 && (
-        <div className="mt-5">
+        <div className="mt-6">
           <button
             type="button"
             onClick={() => setShowFinished((p) => !p)}
@@ -579,38 +763,59 @@ export default function DeliveriesPage() {
           </button>
           {showFinished && (
             <div className="mt-4 grid grid-cols-1 gap-4 opacity-85 md:grid-cols-2 xl:grid-cols-3">
-              {finishedDeliveries.map(renderCard)}
+              {finishedDeliveries.map((order) => renderCard(order, false))}
             </div>
           )}
         </div>
       )}
 
+      {/* Assign Rider Modal (supports single or multiple orders) */}
       <Modal
-        open={Boolean(assignModalOrder)}
-        title={`Assign rider — #${assignModalOrder?.order_number || ""}`}
-        subtitle={
-          assignModalOrder
-            ? `${assignModalOrder.customer_name || "Customer"} · ${assignModalOrder.delivery_address || ""}`
-            : ""
+        open={assignModalOrders.length > 0}
+        title={
+          assignModalOrders.length === 1
+            ? `Assign rider — #${assignModalOrders[0].order_number}`
+            : `Assign ${assignModalOrders.length} orders to one rider`
         }
-        onClose={() => setAssignModalOrder(null)}
+        subtitle={
+          assignModalOrders.length === 1
+            ? `${assignModalOrders[0].customer_name || "Customer"} · ${assignModalOrders[0].delivery_address || ""}`
+            : assignModalOrders.map((o) => `#${o.order_number}`).join(", ")
+        }
+        onClose={() => setAssignModalOrders([])}
       >
         <form onSubmit={confirmAssignRider} className="space-y-4">
           <div className="space-y-2">
-            {riders.map((r) => {
+            {sortedRidersForModal.map((r) => {
+              const isOffline = r.availability === "offline";
+              const activeList = getRiderActiveOrders(r.id);
+              const areas = Array.from(
+                new Set(activeList.map((o) => getShortArea(o.delivery_address)))
+              ).join(", ");
+              const statusText = isOffline
+                ? "Off duty"
+                : activeList.length === 0
+                ? "Free"
+                : `${activeList.length} order${activeList.length === 1 ? "" : "s"} out${
+                    areas ? ` · ${areas}` : ""
+                  }`;
               const selected = selectedRiderId === r.id;
+
               return (
                 <button
                   key={r.id}
                   type="button"
+                  disabled={isOffline}
                   onClick={() => setSelectedRiderId(r.id)}
-                  className={`flex w-full items-center justify-between rounded-xl border px-4 py-3 text-left transition-colors ${
-                    selected
+                  className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
+                    isOffline
+                      ? "cursor-not-allowed border-black/[0.06] bg-[#F7F7F5] opacity-55"
+                      : selected
                       ? "border-[#B83B1F] bg-[#FDF2F0]"
                       : "border-black/[0.08] bg-white hover:bg-[#F7F7F5]"
                   }`}
                 >
-                  <div>
+                  <div className="min-w-0">
                     <div className="text-[14px] font-semibold text-[#181817]">
                       {r.full_name}
                     </div>
@@ -618,8 +823,16 @@ export default function DeliveriesPage() {
                       {r.phone} {r.vehicle_info ? `· ${r.vehicle_info}` : ""}
                     </div>
                   </div>
-                  <span className="rounded-full bg-[#F1F0EC] px-2.5 py-0.5 text-[11px] font-medium capitalize text-[#595753]">
-                    {r.availability}
+                  <span
+                    className={`shrink-0 text-right text-[12px] font-medium ${
+                      isOffline
+                        ? "text-[#84817B]"
+                        : activeList.length === 0
+                        ? "text-emerald-700"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {statusText}
                   </span>
                 </button>
               );
@@ -628,17 +841,21 @@ export default function DeliveriesPage() {
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
-              onClick={() => setAssignModalOrder(null)}
+              onClick={() => setAssignModalOrders([])}
               className="h-9 rounded-lg border border-black/[0.1] px-4 text-[13px] font-medium text-[#181817]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              disabled={!selectedRiderId || busyId !== null}
+              disabled={!selectedRiderId || assigningBatch}
               className="h-9 rounded-lg bg-[#B83B1F] px-4 text-[13px] font-medium text-white hover:bg-[#9E3118] disabled:opacity-50"
             >
-              Confirm rider
+              {assigningBatch
+                ? "Assigning..."
+                : assignModalOrders.length === 1
+                ? "Confirm rider"
+                : `Assign ${assignModalOrders.length} orders`}
             </button>
           </div>
         </form>
@@ -705,7 +922,7 @@ export default function DeliveriesPage() {
 
               <div className="rounded-xl bg-[#F7F7F5] p-3 text-[12px] text-[#595753]">
                 {collectedMethod === "cash"
-                  ? "This marks cash as collected by the rider and removes the Collect cash button. The manager confirms receiving the actual cash later in Cash settlements."
+                  ? "This marks cash as collected by the rider. The manager confirms receiving the actual cash later in Cash settlements."
                   : "This keeps the payment in Pending verification until the manager checks the merchant app."}
               </div>
             </div>

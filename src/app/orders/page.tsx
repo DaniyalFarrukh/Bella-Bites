@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { ChevronDown, ChevronRight, Eye, MoreHorizontal, Plus, Printer, ShoppingBag, Truck, Utensils } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
-import type { Order, OrderType } from "@/types/database";
+import type { Order, OrderType, StaffRole } from "@/types/database";
 
 type TabKey = "active" | "all" | OrderType;
 
@@ -35,7 +35,7 @@ function getSimpleStatus(order: Order): { label: string; className: string } {
     return { label: "Ready", className: "bg-emerald-50 text-emerald-700" };
   }
   if (order.status === "preparing" || order.kitchen_status === "preparing") {
-    return { label: "Cooking", className: "bg-orange-50 text-orange-700" };
+    return { label: "Cooking", className: "bg-amber-50 text-amber-800" };
   }
   return { label: "New", className: "bg-sky-50 text-sky-700" };
 }
@@ -50,27 +50,85 @@ function getWhereLabel(order: Order): string {
   return "Delivery";
 }
 
-function getPaymentLabel(order: Order): string {
+function formatElapsed(minutes: number): string {
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const mins = minutes % 60;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+function formatRs(amount: number): string {
+  return `Rs ${Number(amount).toLocaleString("en-PK")}`;
+}
+
+function getAmountLabel(order: Order): { amount: string; state: string; warn: boolean } {
   const total = Number(order.total_amount || 0);
   const due = Number(order.balance_due || 0);
-  if (order.status === "cancelled") return `${formatPKR(total)} cancelled`;
+  if (order.status === "cancelled") {
+    return { amount: formatPKR(total), state: "Cancelled", warn: false };
+  }
   if (order.payment_status === "pending_verification") {
-    return `${formatPKR(due > 0 ? due : total)} to verify`;
+    return {
+      amount: formatPKR(due > 0 ? due : total),
+      state: "To verify",
+      warn: true,
+    };
   }
   if (order.payment_status === "verified" || due <= 0) {
-    return `${formatPKR(total)} paid`;
+    return { amount: formatPKR(total), state: "Paid", warn: false };
   }
   if (order.payment_status === "partially_paid") {
-    return `${formatPKR(due)} left`;
+    return { amount: `${formatRs(due)} left`, state: "Partly paid", warn: true };
   }
-  return `${formatPKR(due)} unpaid`;
+  return { amount: formatPKR(due), state: "Unpaid", warn: true };
 }
+
+const ORDER_ROW_GRID =
+  "grid min-h-[64px] grid-cols-1 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-[#F7F7F5]/60 sm:px-4 md:grid-cols-[minmax(0,1.6fr)_130px_minmax(0,1fr)_auto] md:gap-4 md:py-2";
+
+const CATEGORY_META: Record<
+  OrderType,
+  {
+    title: string;
+    icon: typeof Utensils;
+    cardBorder: string;
+    headerBg: string;
+    iconBg: string;
+    dot: string;
+  }
+> = {
+  dine_in: {
+    title: "Dine-in",
+    icon: Utensils,
+    cardBorder: "border-l-amber-500",
+    headerBg: "bg-amber-50/75 hover:bg-amber-100/60",
+    iconBg: "bg-amber-100 text-amber-800",
+    dot: "bg-amber-500",
+  },
+  takeaway: {
+    title: "Takeaway",
+    icon: ShoppingBag,
+    cardBorder: "border-l-teal-500",
+    headerBg: "bg-teal-50/70 hover:bg-teal-100/60",
+    iconBg: "bg-teal-100 text-teal-800",
+    dot: "bg-teal-500",
+  },
+  delivery: {
+    title: "Delivery",
+    icon: Truck,
+    cardBorder: "border-l-sky-500",
+    headerBg: "bg-sky-50/70 hover:bg-sky-100/60",
+    iconBg: "bg-sky-100 text-sky-800",
+    dot: "bg-sky-500",
+  },
+};
 
 export default function OrdersPage() {
   const router = useRouter();
   const { isConfigured } = getSupabaseEnv();
 
   const [orders, setOrders] = useState<Order[]>([]);
+  const [role, setRole] = useState<StaffRole | null>(null);
   const [loading, setLoading] = useState(isConfigured);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -79,13 +137,54 @@ export default function OrdersPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("active");
   const [search, setSearch] = useState("");
   const [showFinished, setShowFinished] = useState(false);
+  const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const menuContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Only Admin and Manager can verify payments
+  const canVerifyPayments = role === "admin" || role === "manager";
 
   useEffect(() => {
     setNowMs(Date.now());
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!isConfigured) return;
+    const supabase = createClient();
+    supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!user) return;
+      const { data } = await supabase
+        .from("profiles")
+        .select("role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (data?.role) setRole(data.role as StaffRole);
+    });
+  }, [isConfigured]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        menuContainerRef.current &&
+        !menuContainerRef.current.contains(e.target as Node)
+      ) {
+        setOpenMenuId(null);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleEsc);
+    };
+  }, [openMenuId]);
 
   const loadOrders = useCallback(async () => {
     if (!isConfigured) {
@@ -103,7 +202,11 @@ export default function OrdersPage() {
       if (err) throw err;
       setOrders((data || []) as Order[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load orders");
+      setError(
+        e instanceof Error
+          ? `${e.message}. Check your connection and tap Retry.`
+          : "Could not load orders. Check your connection and tap Retry."
+      );
     } finally {
       setLoading(false);
     }
@@ -133,17 +236,20 @@ export default function OrdersPage() {
     );
   };
 
-  const tabOrders = orders.filter((o) => {
-    if (!matchesSearch(o)) return false;
-    if (activeTab === "active") return !isFinishedAndPaid(o);
-    if (activeTab === "all") return true;
-    return o.order_type === activeTab;
-  });
+  // Sort by longest waiting first (oldest created_at first)
+  const tabOrders = orders
+    .filter((o) => {
+      if (!matchesSearch(o)) return false;
+      if (activeTab === "active") return !isFinishedAndPaid(o);
+      if (activeTab === "all") return true;
+      return o.order_type === activeTab;
+    })
+    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
   const finishedMatching = finishedOrdersAll.filter(matchesSearch);
 
   const getWaitingInfo = (order: Order): { text: string; urgent: boolean } => {
-    if (order.status === "cancelled") return { text: "—", urgent: false };
+    if (order.status === "cancelled") return { text: "Cancelled", urgent: false };
     if (
       (order.delivery_status === "delivered" || order.status === "completed") &&
       Number(order.balance_due) > 0
@@ -151,12 +257,12 @@ export default function OrdersPage() {
       return { text: "Money due", urgent: true };
     }
     if (isFinishedAndPaid(order)) return { text: "Paid", urgent: false };
-    if (!nowMs) return { text: "—", urgent: false };
+    if (!nowMs) return { text: "Just now", urgent: false };
     const mins = Math.max(1, Math.floor((nowMs - new Date(order.created_at).getTime()) / 60000));
     if (mins >= 35) {
-      return { text: `${mins} min late`, urgent: true };
+      return { text: `${formatElapsed(mins)} late`, urgent: true };
     }
-    return { text: `${mins} min`, urgent: false };
+    return { text: `${formatElapsed(mins)} waiting`, urgent: false };
   };
 
   const handleStartCooking = async (order: Order) => {
@@ -171,10 +277,14 @@ export default function OrdersPage() {
         p_notes: "Started from Orders screen",
       });
       if (err) throw err;
-      setNotice(`Started cooking #${order.order_number} and deducted recipe ingredients once.`);
+      setNotice(`Started cooking #${order.order_number}. Recipe stock was updated once.`);
       await loadOrders();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start cooking");
+      setError(
+        e instanceof Error
+          ? `Could not start cooking: ${e.message}`
+          : "Could not start cooking. Please try again."
+      );
     } finally {
       setBusyId(null);
     }
@@ -201,22 +311,29 @@ export default function OrdersPage() {
       }
       const { error: err } = await supabase.from("orders").update(patch).eq("id", order.id);
       if (err) throw err;
-      setNotice(`Order #${order.order_number} marked Ready.`);
+      setNotice(`Order #${order.order_number} is now ready.`);
       await loadOrders();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not mark order ready");
+      setError(
+        e instanceof Error
+          ? `Could not mark order ready: ${e.message}`
+          : "Could not mark order ready. Please try again."
+      );
     } finally {
       setBusyId(null);
     }
   };
 
-  const getNextStep = (
-    order: Order
-  ): { label: string; onClick: () => void; primary: boolean } => {
+  type NextStep =
+    | { kind: "button"; label: string; onClick: () => void; style: "solid" | "outlined" }
+    | { kind: "label"; label: string };
+
+  const getNextStep = (order: Order): NextStep => {
     const isUnstarted =
       order.status === "draft" ||
       order.status === "confirmed" ||
-      (order.kitchen_status === "new" || order.kitchen_status === "pending");
+      order.kitchen_status === "new" ||
+      order.kitchen_status === "pending";
 
     if (
       order.status !== "cancelled" &&
@@ -226,9 +343,10 @@ export default function OrdersPage() {
       isUnstarted
     ) {
       return {
+        kind: "button",
         label: "Start cooking",
         onClick: () => handleStartCooking(order),
-        primary: true,
+        style: "solid",
       };
     }
 
@@ -238,99 +356,159 @@ export default function OrdersPage() {
       (order.status === "preparing" || order.kitchen_status === "preparing")
     ) {
       return {
+        kind: "button",
         label: "Mark ready",
         onClick: () => handleMarkReady(order),
-        primary: true,
+        style: "solid",
       };
     }
 
     if (order.payment_status === "pending_verification") {
+      if (canVerifyPayments) {
+        return {
+          kind: "button",
+          label: "Verify payment",
+          onClick: () => router.push("/payments?status=pending_verification"),
+          style: "solid",
+        };
+      }
       return {
-        label: "Verify payment",
-        onClick: () => router.push("/payments?status=pending_verification"),
-        primary: true,
+        kind: "label",
+        label: "Waiting for manager",
       };
     }
 
     if (Number(order.balance_due) > 0 && order.status !== "cancelled") {
       return {
+        kind: "button",
         label: "Collect cash",
         onClick: () => router.push(`/orders/${order.id}`),
-        primary: true,
+        style: "outlined",
       };
     }
 
     return {
+      kind: "button",
       label: "View order",
       onClick: () => router.push(`/orders/${order.id}`),
-      primary: false,
+      style: "outlined",
     };
   };
 
   const renderOrderRow = (order: Order) => {
     const status = getSimpleStatus(order);
     const waiting = getWaitingInfo(order);
+    const payment = getAmountLabel(order);
     const nextStep = getNextStep(order);
     const isBusy = busyId === order.id;
+    const isMenuOpen = openMenuId === order.id;
 
     return (
       <div
         key={order.id}
-        className="grid grid-cols-1 items-center gap-3 border-b border-black/[0.06] px-4 py-3.5 transition-colors last:border-b-0 hover:bg-[#F7F7F5]/60 md:grid-cols-[1.5fr_0.9fr_0.9fr_1.4fr_auto] md:gap-4"
+        className={`${ORDER_ROW_GRID} border-b border-black/[0.07] last:border-b-0`}
       >
-        {/* Where / who */}
+        {/* Column 1: Table / Customer (bold place, then name; order # & phone small grey underneath) */}
         <Link href={`/orders/${order.id}`} className="min-w-0">
-          <div className="truncate text-[14px] font-semibold text-[#181817] hover:text-[#C9331A]">
-            {getWhereLabel(order)}
+          <div className="truncate text-[14px] hover:text-[#C9331A]">
+            <span className="font-semibold text-[#181817]">{getWhereLabel(order)}</span>{" "}
+            <span className="text-[#595753]">{order.customer_name?.trim() || "Walk-in"}</span>
           </div>
           <div className="mt-0.5 truncate text-[12px] text-[#84817B]">
-            {order.customer_name || "Walk-in"} &middot; #{order.order_number}
+            #{order.order_number}
+            {order.customer_phone ? ` · ${order.customer_phone}` : ""}
           </div>
         </Link>
 
-        {/* Status (single soft pill) */}
-        <div>
+        {/* Column 2: Status + waiting time underneath */}
+        <div className="flex items-center gap-2 md:flex-col md:items-start md:gap-0.5">
           <span
             className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium ${status.className}`}
           >
             {status.label}
           </span>
-        </div>
-
-        {/* Waiting */}
-        <div
-          className={`text-[13px] font-medium tabular-nums ${
-            waiting.urgent ? "text-[#C9331A]" : "text-[#181817]"
-          }`}
-        >
-          {waiting.text}
-        </div>
-
-        {/* Payment */}
-        <div className="text-[13px] font-medium tabular-nums text-[#181817]">
-          {getPaymentLabel(order)}
-        </div>
-
-        {/* Next step + Print */}
-        <div className="flex items-center gap-2 md:justify-end">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={nextStep.onClick}
-            className={`inline-flex h-9 min-w-[122px] items-center justify-center rounded-lg px-3.5 text-[13px] font-medium transition-colors disabled:opacity-60 ${
-              nextStep.primary
-                ? "bg-[#C9331A] text-white hover:bg-[#AE2912]"
-                : "border border-black/[0.1] bg-white text-[#181817] hover:bg-[#F1F0EC]"
+          <span
+            className={`text-[12px] tabular-nums ${
+              waiting.urgent ? "font-medium text-[#C9331A]" : "text-[#84817B]"
             }`}
           >
-            {isBusy ? "Working..." : nextStep.label}
-          </button>
-          <Link
-            href={`/orders/${order.id}/receipt`}
-            className="inline-flex h-9 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] transition-colors hover:bg-[#F1F0EC]"
+            {waiting.text}
+          </span>
+        </div>
+
+        {/* Column 3: Amount with payment state */}
+        <div className="flex items-baseline gap-1.5 text-[14px] tabular-nums md:flex-col md:gap-0.5">
+          <span className="font-medium text-[#181817]">{payment.amount}</span>
+          <span
+            className={`text-[12px] ${
+              payment.warn ? "font-medium text-amber-800" : "text-[#84817B]"
+            }`}
           >
-            Print
-          </Link>
+            {payment.state}
+          </span>
+        </div>
+
+        {/* Column 4: Compact next-step button + ⋯ menu */}
+        <div className="flex items-center gap-1.5 pt-1 md:justify-end md:pt-0">
+          {nextStep.kind === "button" ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={nextStep.onClick}
+              className={`inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3 text-[12px] font-medium transition-colors disabled:opacity-60 md:h-8 md:min-w-[104px] md:flex-none ${
+                nextStep.style === "solid"
+                  ? "bg-[#C9331A] text-white hover:bg-[#AE2912]"
+                  : "border border-black/[0.15] bg-white text-[#181817] hover:bg-[#F1F0EC]"
+              }`}
+            >
+              {isBusy ? "Working..." : nextStep.label}
+            </button>
+          ) : (
+            <span className="inline-flex h-9 flex-1 items-center justify-center px-2 text-[12px] font-medium text-[#595753] md:h-8 md:min-w-[104px] md:flex-none">
+              {nextStep.label}
+            </span>
+          )}
+
+          <div
+            className="relative"
+            ref={isMenuOpen ? menuContainerRef : undefined}
+          >
+            <button
+              type="button"
+              onClick={() => setOpenMenuId(isMenuOpen ? null : order.id)}
+              aria-label={`More actions for order ${order.order_number}`}
+              aria-expanded={isMenuOpen}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#595753] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817] md:h-8 md:w-8"
+            >
+              <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+
+            {isMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-black/[0.08] bg-white py-1 shadow-lg"
+              >
+                <Link
+                  href={`/orders/${order.id}/receipt`}
+                  role="menuitem"
+                  onClick={() => setOpenMenuId(null)}
+                  className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-[#181817] transition-colors hover:bg-[#F7F7F5]"
+                >
+                  <Printer className="h-4 w-4 text-[#84817B]" strokeWidth={1.6} />
+                  Print bill
+                </Link>
+                <Link
+                  href={`/orders/${order.id}`}
+                  role="menuitem"
+                  onClick={() => setOpenMenuId(null)}
+                  className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-[#181817] transition-colors hover:bg-[#F7F7F5]"
+                >
+                  <Eye className="h-4 w-4 text-[#84817B]" strokeWidth={1.6} />
+                  View details
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -340,9 +518,10 @@ export default function OrdersPage() {
     <AppShell
       title="Orders"
       actions={
+        /* Hidden on desktop where the sidebar already shows "New order"; visible on phones/tablets */
         <Link
           href="/orders/new"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912] lg:hidden"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} />
           New order
@@ -350,88 +529,162 @@ export default function OrdersPage() {
       }
     >
       {!isConfigured && <SetupBanner />}
+
+      {/* Filter tabs + search on one row (search on right) */}
+      <div className="mb-3 flex flex-col gap-2.5 border-b border-black/[0.08] pb-2.5 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-wrap items-center gap-1">
+          {([
+            { key: "active", label: "Active", count: activeOrdersAll.length, dot: null },
+            { key: "all", label: "All", count: orders.length, dot: null },
+            { key: "dine_in", label: "Dine-in", count: dineInCount, dot: CATEGORY_META.dine_in.dot },
+            { key: "takeaway", label: "Takeaway", count: takeawayCount, dot: CATEGORY_META.takeaway.dot },
+            { key: "delivery", label: "Delivery", count: deliveryCount, dot: CATEGORY_META.delivery.dot },
+          ] as const).map((tab) => {
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors ${
+                  active
+                    ? "bg-[#181817] text-white"
+                    : "text-[#595753] hover:bg-[#ECEBE7] hover:text-[#181817]"
+                }`}
+              >
+                {tab.dot && (
+                  <span
+                    className={`h-2 w-2 rounded-full ${active ? "bg-white/80" : tab.dot}`}
+                  />
+                )}
+                <span>{tab.label}</span>
+                <span
+                  className={`tabular-nums text-[12px] ${
+                    active ? "text-white/75" : "text-[#84817B]"
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search name, phone, table or #"
+          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817] outline-none transition-colors placeholder:text-[#84817B] focus:border-[#C9331A] focus:ring-2 focus:ring-[#C9331A]/10 md:w-64 lg:w-72"
+        />
+      </div>
+
       {error && (
-        <div className="mb-4">
+        <div className="mb-3">
           <ErrorBanner message={error} onRetry={loadOrders} />
         </div>
       )}
       {notice && (
-        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
+        <div className="mb-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
           {notice}
         </div>
       )}
 
-      {/* Tabs with counts */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        {([
-          { key: "active", label: "Active", count: activeOrdersAll.length },
-          { key: "all", label: "All", count: orders.length },
-          { key: "dine_in", label: "Dine-in", count: dineInCount },
-          { key: "takeaway", label: "Takeaway", count: takeawayCount },
-          { key: "delivery", label: "Delivery", count: deliveryCount },
-        ] as const).map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium transition-colors ${
-                active
-                  ? "bg-[#181817] text-white"
-                  : "border border-black/[0.08] bg-[#F1F0EC]/70 text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817]"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span
-                className={`tabular-nums ${
-                  active ? "text-white/80" : "text-[#84817B]"
-                }`}
-              >
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Full-width search */}
-      <div className="mb-4">
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search name, phone, table or order number"
-          className="h-10 w-full rounded-xl border border-black/[0.08] bg-white px-4 text-[13px] text-[#181817] outline-none transition-colors placeholder:text-[#A4A19B] focus:border-[#C9331A] focus:ring-2 focus:ring-[#C9331A]/10"
-        />
-      </div>
-
       {loading ? (
-        <LoadingState />
+        <LoadingState label="Loading orders..." />
       ) : tabOrders.length === 0 ? (
         <EmptyState
-          title="No active orders"
-          description="Create a new dine-in, takeaway, or delivery order to get started."
+          title="No orders here right now"
+          description={
+            search.trim()
+              ? "Try clearing your search or switching to the All tab."
+              : "Tap New order to take a dine-in, takeaway, or delivery order."
+          }
           action={
-            <Link
-              href="/orders/new"
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white"
-            >
-              <Plus className="h-4 w-4" /> New order
-            </Link>
+            search.trim() ? (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817]"
+              >
+                Clear search
+              </button>
+            ) : (
+              <Link
+                href="/orders/new"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white"
+              >
+                <Plus className="h-4 w-4" /> New order
+              </Link>
+            )
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-xl border border-black/[0.08] bg-white">
-          {/* Desktop column headers */}
-          <div className="hidden grid-cols-[1.5fr_0.9fr_0.9fr_1.4fr_auto] items-center gap-4 border-b border-black/[0.08] px-4 py-2.5 text-[12px] font-medium text-[#84817B] md:grid">
-            <div>Where / who</div>
+        <div>
+          {/* Sticky column labels once at top, aligned with every category card */}
+          <div className="sticky top-16 z-10 mb-2 hidden grid-cols-[minmax(0,1.6fr)_130px_minmax(0,1fr)_auto] items-center gap-4 border-b border-black/[0.08] bg-[#F7F7F5]/95 px-4 py-2 text-[12px] font-medium text-[#84817B] backdrop-blur md:grid">
+            <div>Table / Customer</div>
             <div>Status</div>
-            <div>Waiting</div>
-            <div>Payment</div>
-            <div className="w-[190px] text-right">Next step</div>
+            <div>Amount</div>
+            <div className="w-[144px]" />
           </div>
 
-          <div>{tabOrders.map(renderOrderRow)}</div>
+          <div className="space-y-5">
+            {(["dine_in", "takeaway", "delivery"] as OrderType[]).map((typeKey) => {
+              const groupOrders = tabOrders.filter((o) => o.order_type === typeKey);
+              if (groupOrders.length === 0) return null;
+              const meta = CATEGORY_META[typeKey];
+              const Icon = meta.icon;
+              const isOpen = !closedGroups[typeKey];
+              const urgentCount = groupOrders.filter((o) => getWaitingInfo(o).urgent).length;
+
+              return (
+                <section
+                  key={typeKey}
+                  className={`overflow-hidden rounded-xl border border-black/[0.08] border-l-[3px] bg-white shadow-xs ${meta.cardBorder}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setClosedGroups((prev) => ({ ...prev, [typeKey]: isOpen }))
+                    }
+                    aria-expanded={isOpen}
+                    className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${meta.headerBg} ${
+                      isOpen ? "border-b border-black/[0.08]" : ""
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      {isOpen ? (
+                        <ChevronDown className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                      )}
+                      <span
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.iconBg}`}
+                      >
+                        <Icon className="h-4 w-4" strokeWidth={1.8} />
+                      </span>
+                      <div className="flex items-baseline gap-2.5">
+                        <h2 className="text-[17px] font-semibold leading-tight text-[#181817]">
+                          {meta.title}
+                        </h2>
+                        <span className="text-[13px] text-[#84817B]">
+                          {groupOrders.length} order{groupOrders.length === 1 ? "" : "s"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {urgentCount > 0 && (
+                      <span className="shrink-0 rounded-full bg-rose-100 px-2.5 py-0.5 text-[12px] font-semibold text-rose-800">
+                        {urgentCount} urgent
+                      </span>
+                    )}
+                  </button>
+
+                  {isOpen && <div>{groupOrders.map(renderOrderRow)}</div>}
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -441,14 +694,14 @@ export default function OrdersPage() {
           <button
             type="button"
             onClick={() => setShowFinished((prev) => !prev)}
-            className="flex h-11 w-full items-center justify-center rounded-xl border border-dashed border-black/[0.15] bg-transparent text-[13px] font-medium text-[#595753] transition-colors hover:bg-white hover:text-[#181817]"
+            className="flex h-11 w-full items-center justify-center border-y border-black/[0.08] text-[13px] font-medium text-[#595753] transition-colors hover:bg-white hover:text-[#181817]"
           >
             {showFinished ? "Hide" : "Show"} {finishedMatching.length} finished order
             {finishedMatching.length === 1 ? "" : "s"} (paid)
           </button>
 
           {showFinished && (
-            <div className="mt-3 overflow-hidden rounded-xl border border-black/[0.08] bg-white opacity-90">
+            <div className="bg-white opacity-85">
               {finishedMatching.map(renderOrderRow)}
             </div>
           )}
