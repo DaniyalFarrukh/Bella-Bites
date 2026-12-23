@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { ChefHat, CheckCircle2, ChevronDown, ChevronUp, RefreshCw, X } from "lucide-react";
+import { ChefHat, CheckCircle2, ChevronDown, ChevronUp, Printer, RefreshCw, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
@@ -41,6 +41,20 @@ function formatElapsed(minutes: number): string {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getItemStation(item: OrderItem): string {
+  const mi = (item as unknown as { menu_items?: { kitchen_station?: string } | null }).menu_items;
+  return mi?.kitchen_station || "fast_food";
+}
+
 function getItemCount(order: KitchenOrder): number {
   return (order.order_items || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
 }
@@ -54,7 +68,48 @@ export default function KitchenPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedReadyIds, setExpandedReadyIds] = useState<Record<string, boolean>>({});
   const [dismissedReadyIds, setDismissedReadyIds] = useState<string[]>([]);
+  const [stationFilter, setStationFilter] = useState<"all" | "fast_food" | "chinese" | "drinks" | "desserts">("all");
   const [nowMs, setNowMs] = useState<number | null>(null);
+
+  const printKot = (order: KitchenOrder) => {
+    const win = window.open("", "_blank", "width=340,height=520");
+    if (!win) {
+      setError("Popup blocked. Allow popups for this site to print KOTs.");
+      return;
+    }
+    const itemsToPrint =
+      stationFilter === "all"
+        ? order.order_items || []
+        : (order.order_items || []).filter((i) => getItemStation(i) === stationFilter);
+    const rows = itemsToPrint
+      .map((i) => {
+        const variant = i.variant_name_snapshot
+          ? ` (${escapeHtml(formatVariantLabel(i.variant_name_snapshot))})`
+          : "";
+        const addons = (i.order_item_addons || [])
+          .map(
+            (a) =>
+              `<div style="padding-left:14px;font-size:12px;">+ ${Number(a.quantity)}x ${escapeHtml(a.addon_name_snapshot)}</div>`
+          )
+          .join("");
+        return `<div style="margin:6px 0;font-size:14px;"><strong>${Number(i.quantity)}x</strong> ${escapeHtml(i.item_name_snapshot)}${variant}${addons}</div>`;
+      })
+      .join("");
+    win.document.write(`
+      <html><head><title>KOT #${escapeHtml(order.order_number)}</title></head>
+      <body style="font-family:monospace;padding:12px;width:280px;">
+        <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;">
+          <div style="font-size:16px;font-weight:bold;">BELLA BITE — KOT</div>
+          <div style="font-size:18px;font-weight:bold;margin-top:4px;">${escapeHtml(getOrderTitle(order))}</div>
+          <div>#${escapeHtml(order.order_number)} · ${escapeHtml(new Date(order.created_at).toLocaleTimeString("en-PK"))}</div>
+        </div>
+        <div style="padding:8px 0;">${rows}</div>
+        ${order.special_instructions ? `<div style="border-top:1px dashed #000;padding-top:6px;"><strong>Note:</strong> ${escapeHtml(order.special_instructions)}</div>` : ""}
+        <script>window.print();setTimeout(()=>window.close(),300);</script>
+      </body></html>
+    `);
+    win.document.close();
+  };
 
   const dismissReadyOrder = async (order: KitchenOrder) => {
     if (dismissedReadyIds.includes(order.id)) return;
@@ -129,7 +184,7 @@ export default function KitchenPage() {
       const [oRes, hRes] = await Promise.all([
         supabase
           .from("orders")
-          .select("*, restaurant_tables(table_number, section), order_items(*, order_item_addons(*))")
+          .select("*, restaurant_tables(table_number, section), order_items(*, order_item_addons(*), menu_items(kitchen_station))")
           .not("status", "in", "(completed,cancelled)")
           .order("created_at", { ascending: true }),
         supabase
@@ -140,7 +195,10 @@ export default function KitchenPage() {
           .limit(500),
       ]);
       if (oRes.error) throw oRes.error;
-      setOrders((oRes.data || []) as KitchenOrder[]);
+      const liveOrders = ((oRes.data || []) as KitchenOrder[]).filter(
+        (o) => !(o.order_type === "delivery" && o.delivery_status === "delivered")
+      );
+      setOrders(liveOrders);
 
       if (!hRes.error && hRes.data) {
         // Take the latest kitchen_board event per order_id (sorted newest first)
@@ -228,9 +286,15 @@ export default function KitchenPage() {
     setExpandedReadyIds((prev) => ({ ...prev, [orderId]: !prev[orderId] }));
   };
 
-  const newOrders = orders.filter((o) => ["pending", "new"].includes(o.kitchen_status));
-  const preparingOrders = orders.filter((o) => o.kitchen_status === "preparing");
-  const allReadyOrders = orders.filter((o) => o.kitchen_status === "ready");
+  const matchesStation = (order: KitchenOrder) => {
+    if (stationFilter === "all") return true;
+    return (order.order_items || []).some((it) => getItemStation(it) === stationFilter);
+  };
+
+  const stationFiltered = orders.filter(matchesStation);
+  const newOrders = stationFiltered.filter((o) => ["pending", "new"].includes(o.kitchen_status));
+  const preparingOrders = stationFiltered.filter((o) => o.kitchen_status === "preparing");
+  const allReadyOrders = stationFiltered.filter((o) => o.kitchen_status === "ready");
   const readyOrders = allReadyOrders.filter((o) => !dismissedReadyIds.includes(o.id));
   const clearedReadyCount = allReadyOrders.length - readyOrders.length;
 
@@ -245,33 +309,39 @@ export default function KitchenPage() {
 
   const isNewEmpty = newOrders.length === 0;
 
-  const renderOrderItems = (order: KitchenOrder) => (
-    <div className="mt-3 space-y-2 border-t border-black/[0.06] pt-3">
-      {(order.order_items || []).map((item) => (
-        <div key={item.id}>
-          <div className="text-[15px] leading-snug text-[#181817]">
-            <span className="font-bold tabular-nums">{item.quantity}×</span>{" "}
-            <span>{item.item_name_snapshot}</span>
-            {item.variant_name_snapshot && (
-              <span className="ml-1.5 text-[14px] text-[#595753]">
-                {formatVariantLabel(item.variant_name_snapshot)}
-              </span>
-            )}
-          </div>
-          {(item.order_item_addons || []).map((a) => (
-            <div key={a.id} className="mt-0.5 pl-6 text-[13px] text-[#595753]">
-              + <span className="font-semibold">{a.quantity}×</span> {a.addon_name_snapshot}
+  const renderOrderItems = (order: KitchenOrder) => {
+    const visibleItems =
+      stationFilter === "all"
+        ? order.order_items || []
+        : (order.order_items || []).filter((item) => getItemStation(item) === stationFilter);
+    return (
+      <div className="mt-3 space-y-2 border-t border-black/[0.06] pt-3">
+        {visibleItems.map((item) => (
+          <div key={item.id}>
+            <div className="text-[15px] leading-snug text-[#181817]">
+              <span className="font-bold tabular-nums">{item.quantity}×</span>{" "}
+              <span>{item.item_name_snapshot}</span>
+              {item.variant_name_snapshot && (
+                <span className="ml-1.5 text-[14px] text-[#595753]">
+                  {formatVariantLabel(item.variant_name_snapshot)}
+                </span>
+              )}
             </div>
-          ))}
-        </div>
-      ))}
-      {order.special_instructions && (
-        <div className="mt-2.5 rounded-lg bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-950">
-          Note: {order.special_instructions}
-        </div>
-      )}
-    </div>
-  );
+            {(item.order_item_addons || []).map((a) => (
+              <div key={a.id} className="mt-0.5 pl-6 text-[13px] text-[#595753]">
+                + <span className="font-semibold">{a.quantity}×</span> {a.addon_name_snapshot}
+              </div>
+            ))}
+          </div>
+        ))}
+        {order.special_instructions && (
+          <div className="mt-2.5 rounded-lg bg-amber-50 px-3 py-2 text-[13px] font-medium text-amber-950">
+            Note: {order.special_instructions}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <AppShell
@@ -300,6 +370,29 @@ export default function KitchenPage() {
       }
     >
       {!isConfigured && <SetupBanner />}
+      {/* Kitchen Station Routing Filter */}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        {([
+          { key: "all", label: "All stations" },
+          { key: "fast_food", label: "Fast Food" },
+          { key: "chinese", label: "Chinese & Korean" },
+          { key: "drinks", label: "Drinks" },
+          { key: "desserts", label: "Desserts" },
+        ] as const).map((s) => (
+          <button
+            key={s.key}
+            type="button"
+            onClick={() => setStationFilter(s.key)}
+            className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
+              stationFilter === s.key
+                ? "bg-[#181817] text-white"
+                : "border border-black/[0.08] bg-white text-[#595753] hover:bg-[#ECEBE7]"
+            }`}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
       {error && (
         <div className="mb-4">
           <ErrorBanner message={error} onRetry={loadBoard} />
@@ -468,13 +561,24 @@ export default function KitchenPage() {
                                 )}
                               </div>
                             </div>
-                            <span
-                              className={`shrink-0 text-[15px] font-semibold tabular-nums ${
-                                isLate ? "text-[#C9331A]" : "text-[#595753]"
-                              }`}
-                            >
-                              {mins > 0 ? formatElapsed(mins) : "—"}
-                            </span>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => printKot(order)}
+                                title="Print KOT"
+                                aria-label="Print KOT"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.1] bg-[#F7F7F5] text-[#595753] hover:bg-[#ECEBE7] hover:text-[#181817]"
+                              >
+                                <Printer className="h-3.5 w-3.5" strokeWidth={1.7} />
+                              </button>
+                              <span
+                                className={`shrink-0 text-[15px] font-semibold tabular-nums ${
+                                  isLate ? "text-[#C9331A]" : "text-[#595753]"
+                                }`}
+                              >
+                                {mins > 0 ? formatElapsed(mins) : "—"}
+                              </span>
+                            </div>
                           </div>
 
                           {/* Items, add-ons, notes */}

@@ -22,12 +22,12 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Bella Bite — Inventory & Order Management",
+  title: "KodDine — Bella Bite Restaurant Management",
   description:
-    "Operations dashboard for Bella Bite, Mall of Mansehra. Orders, tables, kitchen, inventory, riders, and payment reconciliation.",
+    "KodDine by KODNOD — Operations portal for Bella Bite, Mall of Mansehra. Orders, tables, kitchen, inventory, riders, and payment reconciliation.",
   appleWebApp: {
     capable: true,
-    title: "Bella Bite",
+    title: "KodDine",
     statusBarStyle: "default",
   },
   icons: {

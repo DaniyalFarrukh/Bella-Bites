@@ -18,6 +18,7 @@ export default function ReportsPage() {
   const [tab, setTab] = useState<"sales" | "payments" | "inventory" | "riders">("sales");
   const [range, setRange] = useState<DateRangeKey>("30days");
   const [orders, setOrders] = useState<Order[]>([]);
+  const [orderItems, setOrderItems] = useState<Array<{ item_name_snapshot: string; quantity: number; line_subtotal: number; order_id: string }>>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [settlements, setSettlements] = useState<RiderSettlement[]>([]);
@@ -44,23 +45,27 @@ export default function ReportsPage() {
       }
 
       let oQuery = supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(1000);
+      let oiQuery = supabase.from("order_items").select("order_id, item_name_snapshot, quantity, line_subtotal").neq("kitchen_status", "cancelled").limit(2000);
       let pQuery = supabase.from("payments").select("*, orders(order_number)").order("paid_at", { ascending: false }).limit(1000);
       let sQuery = supabase.from("rider_settlements").select("*, riders(full_name)").order("created_at", { ascending: false }).limit(1000);
 
       if (sinceIso) {
         oQuery = oQuery.gte("created_at", sinceIso);
+        oiQuery = oiQuery.gte("created_at", sinceIso);
         pQuery = pQuery.gte("paid_at", sinceIso);
         sQuery = sQuery.gte("created_at", sinceIso);
       }
 
-      const [oRes, pRes, iRes, sRes] = await Promise.all([
+      const [oRes, oiRes, pRes, iRes, sRes] = await Promise.all([
         oQuery,
+        oiQuery,
         pQuery,
         supabase.from("ingredients").select("*").order("name"),
         sQuery,
       ]);
       if (oRes.error) throw oRes.error;
       setOrders((oRes.data || []) as Order[]);
+      setOrderItems((oiRes.data || []) as Array<{ item_name_snapshot: string; quantity: number; line_subtotal: number; order_id: string }>);
       setPayments((pRes.data || []) as Payment[]);
       setIngredients((iRes.data || []) as Ingredient[]);
       setSettlements((sRes.data || []) as RiderSettlement[]);
@@ -77,15 +82,48 @@ export default function ReportsPage() {
 
   // Separate Sales Totals from Money Actually Verified/Received
   const validOrders = orders.filter((o) => o.status !== "cancelled");
+  const cancelledOrders = orders.filter((o) => o.status === "cancelled");
   const grossSales = validOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
   const totalDiscounts = validOrders.reduce((s, o) => s + Number(o.discount_amount || 0), 0);
   const totalRefunds = validOrders.reduce((s, o) => s + Number(o.refunded_amount || 0), 0);
+  const cancelledValue = cancelledOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+
+  // Blink-style operational speed metrics
+  const prepDurations = validOrders
+    .filter((o) => o.ready_at && o.created_at)
+    .map((o) => (new Date(o.ready_at!).getTime() - new Date(o.created_at).getTime()) / 60000)
+    .filter((m) => m > 0 && m < 300);
+  const avgPrepMins = prepDurations.length
+    ? Math.round(prepDurations.reduce((a, b) => a + b, 0) / prepDurations.length)
+    : null;
+
+  const delivDurations = validOrders
+    .filter((o) => o.order_type === "delivery" && o.delivered_at && o.created_at)
+    .map((o) => (new Date(o.delivered_at!).getTime() - new Date(o.created_at).getTime()) / 60000)
+    .filter((m) => m > 0 && m < 300);
+  const avgDeliveryMins = delivDurations.length
+    ? Math.round(delivDurations.reduce((a, b) => a + b, 0) / delivDurations.length)
+    : null;
+
+  // Top-selling items
+  const validOrderIds = new Set(validOrders.map((o) => o.id));
+  const itemAgg = new Map<string, { name: string; qty: number; revenue: number }>();
+  for (const oi of orderItems) {
+    if (!validOrderIds.has(oi.order_id)) continue;
+    const prev = itemAgg.get(oi.item_name_snapshot) || { name: oi.item_name_snapshot, qty: 0, revenue: 0 };
+    prev.qty += Number(oi.quantity || 0);
+    prev.revenue += Number(oi.line_subtotal || 0);
+    itemAgg.set(oi.item_name_snapshot, prev);
+  }
+  const topItems = Array.from(itemAgg.values()).sort((a, b) => b.qty - a.qty).slice(0, 10);
 
   const verifiedCash = payments.filter((p) => p.payment_method === "cash" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const verifiedCard = payments.filter((p) => p.payment_method === "card" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
   const verifiedEP = payments.filter((p) => p.payment_method === "easypaisa" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
   const verifiedJC = payments.filter((p) => p.payment_method === "jazzcash" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const verifiedBank = payments.filter((p) => p.payment_method === "bank_transfer" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
   const pendingTotal = payments.filter((p) => p.status === "pending_verification").reduce((s, p) => s + Number(p.amount), 0);
-  const totalVerifiedReceived = verifiedCash + verifiedEP + verifiedJC;
+  const totalVerifiedReceived = payments.filter((p) => p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
 
   const exportCurrentTab = () => {
     if (tab === "sales") {
@@ -181,42 +219,106 @@ export default function ReportsPage() {
                 <SummaryBox label="Refunds Issued" value={formatPKR(totalRefunds)} accent="rose" />
               </div>
 
-              <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
-                <h2 className="mb-3 text-sm font-semibold text-[#181817]">
-                  Sales by order type
-                </h2>
-                <div className="divide-y divide-black/[0.06] text-[13px]">
-                  {([
-                    { key: "dine_in", label: "Dine-in" },
-                    { key: "takeaway", label: "Takeaway" },
-                    { key: "delivery", label: "Delivery" },
-                  ] as const).map((t) => {
-                    const group = validOrders.filter((o) => o.order_type === t.key);
-                    const total = group.reduce((s, o) => s + Number(o.total_amount || 0), 0);
-                    return (
-                      <div key={t.key} className="flex items-center justify-between py-2.5">
-                        <div>
-                          <span className="font-medium text-[#181817]">{t.label}</span>
-                          <span className="ml-2 text-xs text-[#84817B]">
-                            {group.length} order{group.length === 1 ? "" : "s"}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <SummaryBox label="Avg Kitchen Prep Time" value={avgPrepMins !== null ? `${avgPrepMins} min` : "—"} />
+                <SummaryBox label="Avg Delivery Time" value={avgDeliveryMins !== null ? `${avgDeliveryMins} min` : "—"} />
+                <SummaryBox label="Cancelled Orders" value={`${cancelledOrders.length}`} accent="rose" />
+                <SummaryBox label="Cancelled Value" value={formatPKR(cancelledValue)} accent="rose" />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
+                  <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                    Sales by order type
+                  </h2>
+                  <div className="divide-y divide-black/[0.06] text-[13px]">
+                    {([
+                      { key: "dine_in", label: "Dine-in" },
+                      { key: "takeaway", label: "Takeaway" },
+                      { key: "delivery", label: "Delivery" },
+                    ] as const).map((t) => {
+                      const group = validOrders.filter((o) => o.order_type === t.key);
+                      const total = group.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+                      return (
+                        <div key={t.key} className="flex items-center justify-between py-2.5">
+                          <div>
+                            <span className="font-medium text-[#181817]">{t.label}</span>
+                            <span className="ml-2 text-xs text-[#84817B]">
+                              {group.length} order{group.length === 1 ? "" : "s"}
+                            </span>
+                          </div>
+                          <span className="font-semibold tabular-nums text-[#181817]">
+                            {formatPKR(total)}
                           </span>
                         </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
+                  <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                    Sales by order source
+                  </h2>
+                  <div className="divide-y divide-black/[0.06] text-[13px]">
+                    {([
+                      { key: "walk_in", label: "Walk-in / Counter" },
+                      { key: "phone", label: "Phone call" },
+                      { key: "whatsapp", label: "WhatsApp" },
+                      { key: "foodpanda", label: "Foodpanda" },
+                    ] as const).map((src) => {
+                      const group = validOrders.filter((o) => (o.order_source || "walk_in") === src.key);
+                      const total = group.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+                      return (
+                        <div key={src.key} className="flex items-center justify-between py-2.5">
+                          <div>
+                            <span className="font-medium text-[#181817]">{src.label}</span>
+                            <span className="ml-2 text-xs text-[#84817B]">
+                              {group.length} order{group.length === 1 ? "" : "s"}
+                            </span>
+                          </div>
+                          <span className="font-semibold tabular-nums text-[#181817]">
+                            {formatPKR(total)}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
+                <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                  Top-selling items
+                </h2>
+                {topItems.length === 0 ? (
+                  <p className="text-xs text-[#84817B]">No item sales in this date range.</p>
+                ) : (
+                  <div className="divide-y divide-black/[0.06] text-[13px]">
+                    {topItems.map((it) => (
+                      <div key={it.name} className="flex items-center justify-between py-2.5">
+                        <div>
+                          <span className="font-medium text-[#181817]">{it.name}</span>
+                          <span className="ml-2 text-xs text-[#84817B]">{it.qty} sold</span>
+                        </div>
                         <span className="font-semibold tabular-nums text-[#181817]">
-                          {formatPKR(total)}
+                          {formatPKR(it.revenue)}
                         </span>
                       </div>
-                    );
-                  })}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
 
           {tab === "payments" && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               <SummaryBox label="Verified Cash" value={formatPKR(verifiedCash)} accent="emerald" />
+              <SummaryBox label="Verified Card" value={formatPKR(verifiedCard)} accent="emerald" />
               <SummaryBox label="Verified Easypaisa" value={formatPKR(verifiedEP)} accent="emerald" />
               <SummaryBox label="Verified JazzCash" value={formatPKR(verifiedJC)} accent="emerald" />
+              <SummaryBox label="Verified Bank Transfer" value={formatPKR(verifiedBank)} accent="emerald" />
               <SummaryBox label="Pending Verification" value={formatPKR(pendingTotal)} accent="amber" />
             </div>
           )}

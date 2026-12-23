@@ -60,19 +60,24 @@ function LoginForm() {
       <div className="w-full max-w-[400px]">
         {/* Brand Header */}
         <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 h-24 w-24 overflow-hidden rounded-full bg-white shadow-sm ring-1 ring-black/[0.08]">
+          <div className="mb-4 inline-flex items-center justify-center overflow-hidden rounded-2xl bg-[#2E486B] px-4 py-2.5 shadow-sm ring-1 ring-black/[0.08]">
+            <img
+              src="/kodnod-logo.png"
+              alt="KODNOD Digital Systems"
+              className="h-10 w-auto object-contain"
+            />
+          </div>
+          <h1 className="text-[24px] font-bold tracking-tight text-[#181817]">
+            KodDine
+          </h1>
+          <div className="mt-1.5 inline-flex items-center gap-2 text-[13px] font-medium text-[#595753]">
             <img
               src="/bella-bite-logo.png"
               alt="Bella Bite"
-              className="h-full w-full object-contain p-1"
+              className="h-5 w-5 rounded-full bg-white object-contain ring-1 ring-black/[0.1]"
             />
+            <span>Bella Bite · by <span className="font-semibold text-[#C9331A]">KODNOD</span></span>
           </div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[#181817]">
-            Bella Bite
-          </h1>
-          <p className="mt-1 text-[13px] text-[#595753]">
-            Inventory, orders and payment reconciliation
-          </p>
         </div>
 
         {/* Sign-in Card */}

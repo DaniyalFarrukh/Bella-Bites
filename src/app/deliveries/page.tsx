@@ -319,10 +319,12 @@ export default function DeliveriesPage() {
             .eq("order_id", targetOrder.id)
             .eq("is_current", true);
 
+          const dueAmount =
+            Number(targetOrder.balance_due) > 0
+              ? Number(targetOrder.balance_due)
+              : Number(targetOrder.total_amount);
           const cashExpected =
-            targetOrder.preferred_payment_method === "cash"
-              ? Number(targetOrder.total_amount)
-              : 0;
+            targetOrder.preferred_payment_method === "cash" ? dueAmount : 0;
 
           const { error: aErr } = await supabase.from("rider_assignments").insert({
             order_id: targetOrder.id,
@@ -421,6 +423,10 @@ export default function DeliveriesPage() {
   };
 
   const updateDeliveryStatus = async (order: Order, status: "dispatched", message: string) => {
+    if (status === "dispatched" && order.kitchen_status !== "ready" && order.status !== "ready") {
+      setError(`Cannot send rider yet — kitchen hasn't marked #${order.order_number} ready.`);
+      return;
+    }
     setBusyId(order.id);
     setError(null);
     setNotice(null);
@@ -602,22 +608,44 @@ export default function DeliveriesPage() {
         order.delivery_status
       )
     ) {
-      actionEl = (
-        <button
-          type="button"
-          disabled={isBusy}
-          onClick={() =>
-            updateDeliveryStatus(
-              order,
-              "dispatched",
-              `#${order.order_number} is now out for delivery.`
-            )
-          }
-          className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#165A8E] text-[14px] font-semibold text-white transition-colors hover:bg-[#114873] disabled:opacity-60"
-        >
-          {isBusy ? "Updating..." : "Send rider"}
-        </button>
-      );
+      const foodReady = order.kitchen_status === "ready" || order.status === "ready";
+      if (!foodReady) {
+        const kitchenNote =
+          order.kitchen_status === "preparing"
+            ? "Kitchen is cooking this order"
+            : "Waiting for kitchen to start";
+        actionEl = (
+          <div className="mt-5">
+            <button
+              type="button"
+              disabled
+              className="flex h-11 w-full cursor-not-allowed items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-[13px] font-semibold text-amber-800"
+            >
+              Waiting for kitchen
+            </button>
+            <p className="mt-1.5 text-center text-[11px] text-[#84817B]">
+              {kitchenNote} — Send rider unlocks once marked Ready
+            </p>
+          </div>
+        );
+      } else {
+        actionEl = (
+          <button
+            type="button"
+            disabled={isBusy}
+            onClick={() =>
+              updateDeliveryStatus(
+                order,
+                "dispatched",
+                `#${order.order_number} is now out for delivery.`
+              )
+            }
+            className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#165A8E] text-[14px] font-semibold text-white transition-colors hover:bg-[#114873] disabled:opacity-60"
+          >
+            {isBusy ? "Updating..." : "Send rider"}
+          </button>
+        );
+      }
     } else if (order.delivery_status === "dispatched") {
       if (role === "rider") {
         actionEl = (
@@ -819,7 +847,7 @@ export default function DeliveriesPage() {
           return (
             <div className="mb-5 space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
               <div className="text-[13px] font-semibold text-amber-950">
-                Returning to shop (cannot be assigned yet)
+                Returning to shop (cannot be assigned)
               </div>
               <div className="divide-y divide-amber-200/60">
                 {returningRiders.map((r) => (

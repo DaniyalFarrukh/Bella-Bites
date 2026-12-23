@@ -125,7 +125,7 @@ export default function RiderSettlementsPage() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const number = `STL-${Math.floor(200 + Math.random() * 799)}`;
+      const number = `STL-${Date.now().toString().slice(-6)}`;
       const { error: err } = await supabase.from("rider_settlements").insert({
         settlement_number: number,
         rider_id: riderId,

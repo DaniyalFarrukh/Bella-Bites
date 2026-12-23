@@ -10,6 +10,7 @@ import {
   CalendarClock,
   ChefHat,
   ClipboardList,
+  Clock,
   CreditCard,
   LayoutDashboard,
   Lock,
@@ -78,6 +79,7 @@ const NAV_SECTIONS = [
   {
     label: "Management",
     items: [
+      { href: "/shifts", label: "Shifts", icon: Clock },
       { href: "/reports", label: "Reports", icon: BarChart3 },
       { href: "/staff", label: "Staff", icon: Users },
       { href: "/settings", label: "Settings", icon: Settings },
@@ -157,6 +159,7 @@ export function AppShell({
   };
   const [profile, setProfile] = useState<Profile | null>(null);
   const [roleLoaded, setRoleLoaded] = useState(false);
+  const [activeShiftLabel, setActiveShiftLabel] = useState<string | null>(null);
   const { isConfigured } = getSupabaseEnv();
 
   useEffect(() => {
@@ -186,7 +189,27 @@ export function AppShell({
         .select("*")
         .eq("id", user.id)
         .maybeSingle();
-      if (data) setProfile(data as Profile);
+      if (data) {
+        const p = data as Profile;
+        setProfile(p);
+        if (["admin", "manager", "cashier"].includes(p.role)) {
+          const { data: shift } = await supabase
+            .from("staff_shifts")
+            .select("opened_at")
+            .eq("status", "open")
+            .order("opened_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (shift?.opened_at) {
+            setActiveShiftLabel(
+              new Date(shift.opened_at).toLocaleTimeString("en-PK", {
+                hour: "2-digit",
+                minute: "2-digit",
+              })
+            );
+          }
+        }
+      }
       setRoleLoaded(true);
     });
   }, [isConfigured]);
@@ -223,8 +246,16 @@ export function AppShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const initials = (profile?.full_name || "BB")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((s) => s[0]?.toUpperCase())
+    .join("");
+
   const renderSidebarContent = (collapsed: boolean) => (
-    <div className="flex h-full flex-col border-r border-black/[0.08] bg-white">
+    <div className="bb-sidebar-bg flex h-full flex-col text-white">
+      {/* Brand header */}
       <div
         className={`flex h-16 items-center ${
           collapsed ? "justify-center px-2" : "justify-between px-4"
@@ -232,13 +263,37 @@ export function AppShell({
       >
         {!collapsed && (
           <Link href={homeHref} className="focus:outline-none">
-            <BellaLogo />
+            <div className="flex items-center gap-2.5">
+              <div
+                aria-label="KODNOD"
+                className="h-9 w-9 shrink-0 rounded-xl bg-[#32486C] shadow-sm ring-1 ring-white/20"
+                style={{
+                  backgroundImage: "url('/kodnod-logo.png')",
+                  backgroundRepeat: "no-repeat",
+                  backgroundSize: "auto 88%",
+                  backgroundPosition: "-1px center",
+                }}
+              />
+              <div className="leading-tight">
+                <div className="text-[16px] font-bold tracking-tight text-white">
+                  KodDine
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/75">
+                  <img
+                    src="/bella-bite-logo.png"
+                    alt="Bella Bite"
+                    className="h-3.5 w-3.5 rounded-full bg-white object-contain"
+                  />
+                  <span>Bella Bite · Mansehra</span>
+                </div>
+              </div>
+            </div>
           </Link>
         )}
         <button
           type="button"
           onClick={toggleSidebarCollapsed}
-          className="hidden h-8 w-8 items-center justify-center rounded-lg text-[#595753] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817] lg:inline-flex"
+          className="hidden h-8 w-8 items-center justify-center rounded-lg text-white/75 transition-colors hover:bg-white/15 hover:text-white lg:inline-flex"
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         >
@@ -251,26 +306,55 @@ export function AppShell({
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="rounded-lg p-1.5 text-[#595753] transition-colors hover:bg-[#F1F0EC] lg:hidden"
+          className="rounded-lg p-1.5 text-white/80 transition-colors hover:bg-white/15 lg:hidden"
           aria-label="Close menu"
         >
           <X className="h-4 w-4" strokeWidth={1.6} />
         </button>
       </div>
 
-      <div className={collapsed ? "space-y-2 px-2 pb-2" : "space-y-2 px-4 pb-2"}>
+      {/* Blink-style staff profile + shift badge card */}
+      {!collapsed && (
+        <div className="mx-3 mb-3 flex items-center gap-2.5 rounded-xl bg-white/10 p-2.5 ring-1 ring-white/10 backdrop-blur-sm">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-0.5 shadow-sm">
+            <img
+              src="/bella-bite-logo.png"
+              alt="Bella Bite"
+              className="h-full w-full object-contain"
+            />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px] font-semibold text-white">
+              {profile?.full_name || "Bella Bite staff"}
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] text-white/75">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  activeShiftLabel ? "bg-emerald-400" : "bg-white/40"
+                }`}
+              />
+              <span className="truncate">
+                {role ? getRoleDisplayLabel(role) : "Staff"}
+                {activeShiftLabel ? ` · Shift ${activeShiftLabel}` : ""}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className={collapsed ? "space-y-2 px-2 pb-2" : "space-y-2 px-3 pb-2"}>
         {!hideNewOrderButton && (!isConfigured || canCreateOrders(role)) && (
           <Link
             href="/orders/new"
             onClick={() => setMobileOpen(false)}
             title="New order"
             aria-label="New order"
-            className={`flex h-9 items-center justify-center rounded-lg bg-[#C9331A] text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912] ${
-              collapsed ? "mx-auto w-9" : "w-full gap-2 px-3"
+            className={`flex h-10 items-center justify-center rounded-xl bg-white text-[13px] font-semibold text-[#8C2113] shadow-sm transition-colors hover:bg-white/95 ${
+              collapsed ? "mx-auto w-10" : "w-full gap-2 px-3"
             }`}
           >
-            <Plus className="h-4 w-4" strokeWidth={1.75} />
-            {!collapsed && <span>New order</span>}
+            <Plus className="h-4 w-4" strokeWidth={2.2} />
+            {!collapsed && <span>Create Order</span>}
           </Link>
         )}
         <button
@@ -281,7 +365,7 @@ export function AppShell({
           }}
           title="Quick jump (⌘K)"
           aria-label="Quick jump"
-          className={`flex h-9 items-center rounded-lg border border-black/[0.09] bg-[#F7F7F5] text-[12px] text-[#84817B] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817] ${
+          className={`flex h-9 items-center rounded-xl bg-white/10 text-[12px] text-white/80 ring-1 ring-white/10 transition-colors hover:bg-white/15 hover:text-white ${
             collapsed ? "mx-auto w-9 justify-center" : "w-full justify-between px-2.5"
           }`}
         >
@@ -290,7 +374,7 @@ export function AppShell({
             {!collapsed && <span>Quick jump</span>}
           </span>
           {!collapsed && (
-            <kbd className="rounded border border-black/[0.08] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#84817B]">
+            <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[10px] text-white/85">
               ⌘K
             </kbd>
           )}
@@ -301,14 +385,14 @@ export function AppShell({
         {!roleLoaded ? (
           <div className="mt-6 space-y-2 px-2">
             {[1, 2, 3].map((i) => (
-              <div key={i} className="h-8 rounded-lg bg-[#F1F0EC]" />
+              <div key={i} className="h-8 rounded-lg bg-white/10" />
             ))}
           </div>
         ) : (
           visibleSections.map((section, idx) => (
-            <div key={section.label} className={idx === 0 ? "mt-4" : collapsed ? "mt-3" : "mt-6"}>
+            <div key={section.label} className={idx === 0 ? "mt-3" : collapsed ? "mt-3" : "mt-5"}>
               {!collapsed && (
-                <div className="mb-1.5 px-2.5 text-[11px] font-medium text-[#84817B]">
+                <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white/50">
                   {section.label}
                 </div>
               )}
@@ -323,19 +407,19 @@ export function AppShell({
                       onClick={() => setMobileOpen(false)}
                       title={collapsed ? item.label : undefined}
                       aria-label={collapsed ? item.label : undefined}
-                      className={`group relative flex h-9 items-center rounded-lg text-[13px] transition-colors ${
-                        collapsed ? "mx-auto w-9 justify-center" : "gap-2.5 px-2.5"
+                      className={`group relative flex h-9 items-center rounded-xl text-[13px] transition-colors ${
+                        collapsed ? "mx-auto w-9 justify-center" : "gap-2.5 px-3"
                       } ${
                         active
-                          ? "bg-[#FDF2F0] font-medium text-[#A82712]"
-                          : "font-normal text-[#595753] hover:bg-[#F7F7F5] hover:text-[#181817]"
+                          ? "bg-white font-semibold text-[#8C2113] shadow-xs"
+                          : "font-normal text-white/82 hover:bg-white/12 hover:text-white"
                       }`}
                     >
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          active ? "text-[#C9331A]" : "text-[#84817B]"
+                          active ? "text-[#C9331A]" : "text-white/75"
                         }`}
-                        strokeWidth={1.6}
+                        strokeWidth={active ? 2 : 1.6}
                       />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                       {collapsed && (
@@ -352,39 +436,26 @@ export function AppShell({
         )}
       </nav>
 
-      <div className="border-t border-black/[0.08] p-3">
-        <div
-          className={`flex items-center rounded-lg ${
-            collapsed ? "justify-center" : "justify-between gap-2 px-2.5 py-2"
+      <div className="border-t border-white/12 p-3">
+        <button
+          type="button"
+          onClick={handleSignOut}
+          title="Sign out"
+          aria-label="Sign out"
+          className={`flex h-9 w-full items-center rounded-xl text-[13px] font-medium text-white/85 transition-colors hover:bg-white/12 hover:text-white ${
+            collapsed ? "justify-center" : "gap-2.5 px-3"
           }`}
         >
-          {!collapsed && (
-            <div className="min-w-0">
-              <div className="truncate text-[13px] font-medium text-[#181817]">
-                {profile?.full_name || "Bella Bite staff"}
-              </div>
-              <div className="truncate text-[11px] text-[#84817B]">
-                {role ? getRoleDisplayLabel(role) : isConfigured ? "Loading role..." : "Setup mode"}
-              </div>
-            </div>
-          )}
-          <button
-            type="button"
-            onClick={handleSignOut}
-            title="Sign out"
-            aria-label="Sign out"
-            className="rounded-lg p-1.5 text-[#84817B] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817]"
-          >
-            <LogOut className="h-4 w-4" strokeWidth={1.6} />
-          </button>
-        </div>
+          <LogOut className="h-4 w-4 shrink-0" strokeWidth={1.6} />
+          {!collapsed && <span>Logout</span>}
+        </button>
       </div>
     </div>
   );
 
   return (
     <StaffAuthContext.Provider value={{ profile, role, roleLoaded }}>
-    <div className="flex min-h-screen bg-[#F7F7F5] text-[#181817]">
+    <div className="flex min-h-screen bg-[#F5F6F9] text-[#18181B]">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print sticky top-0 hidden h-screen shrink-0 transition-[width] duration-150 lg:block ${
@@ -398,16 +469,18 @@ export function AppShell({
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/30"
+            className="fixed inset-0 bg-black/40"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full w-[248px]">{renderSidebarContent(false)}</aside>
+          <aside className="relative z-10 h-full w-[252px] shadow-2xl">
+            {renderSidebarContent(false)}
+          </aside>
         </div>
       )}
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="no-print sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-black/[0.08] bg-[#F7F7F5]/95 px-4 py-3 backdrop-blur sm:px-8">
+        <header className="no-print sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-black/[0.06] bg-white/95 px-4 py-3 backdrop-blur sm:px-8">
           <div className="flex items-center gap-3">
             <button
               type="button"

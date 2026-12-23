@@ -26,6 +26,7 @@ const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
     "/purchases",
     "/suppliers",
     "/reports",
+    "/shifts",
   ],
   cashier: [
     "/",
@@ -35,6 +36,7 @@ const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
     "/deliveries",
     "/payments",
     "/riders/settlements",
+    "/shifts",
   ],
   waiter: ["/tables", "/reservations", "/orders"],
   kitchen: ["/kitchen", "/inventory/wastage"],

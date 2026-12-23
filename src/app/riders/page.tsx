@@ -29,6 +29,9 @@ export default function RidersPage() {
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [vehicle, setVehicle] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     if (!isConfigured) {
@@ -65,6 +68,30 @@ export default function RidersPage() {
     enabled: isConfigured,
   });
 
+  const setRiderAvailability = async (rider: Rider, availability: "available" | "offline") => {
+    setBusyRiderId(rider.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const { error: err } = await supabase.rpc("set_rider_availability_atomic", {
+        p_rider_id: rider.id,
+        p_availability: availability,
+      });
+      if (err) throw err;
+      setNotice(
+        availability === "offline"
+          ? `${rider.full_name} marked off duty.`
+          : `${rider.full_name} is now on duty and available.`
+      );
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update rider status.");
+    } finally {
+      setBusyRiderId(null);
+    }
+  };
+
   const markBackAtShop = async (rider: Rider) => {
     setBusyRiderId(rider.id);
     setError(null);
@@ -86,19 +113,49 @@ export default function RidersPage() {
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setError(null);
+    setNotice(null);
     try {
-      const supabase = createClient();
-      const { error: err } = await supabase.from("riders").insert({
-        full_name: fullName.trim(),
-        phone: phone.trim(),
-        vehicle_info: vehicle.trim() || null,
-        availability: "available",
-      });
-      if (err) throw err;
+      // If email & password provided, create their full rider login AND link profile_id in 1 click!
+      if (email.trim() || password) {
+        if (!email.trim() || password.length < 8) {
+          throw new Error("Enter a valid email and a password of at least 8 characters.");
+        }
+        const res = await fetch("/api/staff/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            full_name: fullName.trim(),
+            email: email.trim(),
+            password,
+            phone: phone.trim(),
+            vehicle_info: vehicle.trim(),
+            role: "rider",
+          }),
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.ok) {
+          throw new Error(payload.error || "Could not create rider login.");
+        }
+        setNotice(`Rider "${fullName.trim()}" added with login ${email.trim()}. They can sign in on their phone now.`);
+      } else {
+        const supabase = createClient();
+        const { error: err } = await supabase.from("riders").insert({
+          full_name: fullName.trim(),
+          phone: phone.trim(),
+          vehicle_info: vehicle.trim() || null,
+          availability: "available",
+        });
+        if (err) throw err;
+        setNotice(`Rider "${fullName.trim()}" added to roster (no login created).`);
+      }
       setAddOpen(false);
       setFullName("");
       setPhone("");
       setVehicle("");
+      setEmail("");
+      setPassword("");
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add rider. Try again.");
@@ -125,6 +182,11 @@ export default function RidersPage() {
       {error && (
         <div className="mb-4">
           <ErrorBanner message={error} onRetry={loadData} />
+        </div>
+      )}
+      {notice && (
+        <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
+          {notice}
         </div>
       )}
 
@@ -168,8 +230,19 @@ export default function RidersPage() {
                   className="grid min-h-[60px] grid-cols-1 items-center gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)] sm:gap-4"
                 >
                   <div className="min-w-0">
-                    <div className="truncate text-[14px] font-medium text-[#181817]">
-                      {r.full_name}
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-[14px] font-medium text-[#181817]">
+                        {r.full_name}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          r.profile_id
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-amber-50 text-amber-800"
+                        }`}
+                      >
+                        {r.profile_id ? "Login ready" : "No login"}
+                      </span>
                     </div>
                     <div className="truncate text-[12px] text-[#84817B]">
                       {r.vehicle_info || "No bike number"}
@@ -210,6 +283,18 @@ export default function RidersPage() {
                         Mark back
                       </button>
                     )}
+                    {dispatched.length === 0 && !isReturning && (
+                      <button
+                        type="button"
+                        disabled={busyRiderId === r.id}
+                        onClick={() =>
+                          setRiderAvailability(r, isOffline ? "available" : "offline")
+                        }
+                        className="inline-flex h-8 items-center rounded-lg border border-black/[0.12] bg-white px-2.5 text-[12px] font-medium text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817] disabled:opacity-60"
+                      >
+                        {isOffline ? "Mark on duty" : "Mark off duty"}
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -247,6 +332,35 @@ export default function RidersPage() {
               placeholder="Honda CD 70 (MNS-...)"
               className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
             />
+          </div>
+          <div className="space-y-2.5 rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-3">
+            <div className="text-[12px] font-semibold text-[#181817]">
+              Rider phone login (1-click setup)
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                Email (optional — fill to create login)
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="rider@bellabite.pk"
+                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                Temporary password (min 8 chars)
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="At least 8 characters"
+                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+              />
+            </div>
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button

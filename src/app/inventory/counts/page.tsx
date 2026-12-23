@@ -17,6 +17,8 @@ export default function PhysicalStockCountsPage() {
   const [reasonMap, setReasonMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(isConfigured);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [bulkSaving, setBulkSaving] = useState(false);
+  const [bulkNotes, setBulkNotes] = useState("Opening stock entry");
   const [confirmIng, setConfirmIng] = useState<Ingredient | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -113,10 +115,79 @@ export default function PhysicalStockCountsPage() {
     }
   };
 
+  const changedEntries = ingredients
+    .filter((ing) => {
+      const raw = physicalMap[ing.id];
+      return raw !== undefined && raw !== "" && Number(raw) !== Number(ing.current_quantity);
+    })
+    .map((ing) => ({
+      ingredient_id: ing.id,
+      physical_quantity: Number(physicalMap[ing.id]),
+      reason: (reasonMap[ing.id] || "").trim() || bulkNotes.trim() || "Bulk stock count",
+    }));
+
+  const handleBulkSave = async () => {
+    if (changedEntries.length === 0 || bulkSaving) return;
+    if (
+      !window.confirm(
+        `Update stock quantities for ${changedEntries.length} ingredient(s) in one batch?`
+      )
+    ) {
+      return;
+    }
+    setBulkSaving(true);
+    try {
+      setError(null);
+      setNotice(null);
+      const supabase = createClient();
+      const { data, error: rpcErr } = await supabase.rpc("bulk_stock_count_atomic", {
+        p_entries: changedEntries,
+        p_notes: bulkNotes.trim() || "Bulk physical stock count",
+      });
+      if (rpcErr) throw rpcErr;
+      setPhysicalMap({});
+      setReasonMap({});
+      setNotice(
+        `Saved ${data?.adjustments_created ?? changedEntries.length} item(s) (${data?.count_number || "stock count"}).`
+      );
+      loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Bulk save failed");
+    } finally {
+      setBulkSaving(false);
+    }
+  };
+
   return (
-    <AppShell title="Count stock">
+    <AppShell
+      title="Count stock"
+      actions={
+        changedEntries.length > 0 ? (
+          <button
+            type="button"
+            disabled={bulkSaving}
+            onClick={handleBulkSave}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+          >
+            <ClipboardCheck className="h-4 w-4" />
+            {bulkSaving ? "Saving..." : `Save all changed (${changedEntries.length})`}
+          </button>
+        ) : undefined
+      }
+    >
       {!isConfigured && <SetupBanner />}
       <SectionTabs tabs={INVENTORY_TABS} />
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.08] bg-white px-4 py-2.5 text-[13px]">
+        <span className="text-[#595753]">
+          Enter opening or physical quantities below, then tap <strong>Save all changed</strong> to update all 125 items in one step.
+        </span>
+        <input
+          value={bulkNotes}
+          onChange={(e) => setBulkNotes(e.target.value)}
+          placeholder="Batch reason (e.g. Opening stock)"
+          className="h-8 w-full rounded-lg border border-black/[0.1] px-2.5 text-[12px] sm:w-64"
+        />
+      </div>
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
       {notice && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-emerald-800">{notice}</div>}
 

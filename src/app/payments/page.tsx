@@ -17,6 +17,7 @@ import type { Payment, PaymentMethod } from "@/types/database";
 
 const METHOD_LABELS: Record<PaymentMethod, string> = {
   cash: "Cash",
+  card: "Card",
   easypaisa: "Easypaisa",
   jazzcash: "JazzCash",
   bank_transfer: "Bank transfer",
@@ -159,6 +160,8 @@ export default function PaymentsPage() {
 
   const pendingEP = pendingPayments.filter((p) => p.payment_method === "easypaisa");
   const pendingJC = pendingPayments.filter((p) => p.payment_method === "jazzcash");
+  const pendingCard = pendingPayments.filter((p) => p.payment_method === "card");
+  const pendingBank = pendingPayments.filter((p) => p.payment_method === "bank_transfer");
   const verifiedSum = payments
     .filter((p) => p.status === "verified")
     .reduce((s, p) => s + Number(p.amount), 0);
@@ -260,6 +263,18 @@ export default function PaymentsPage() {
             {pendingJC.length} ({formatPKR(pendingJC.reduce((s, p) => s + Number(p.amount), 0))})
           </span>
         </div>
+        {(pendingCard.length > 0 || pendingBank.length > 0) && (
+          <div>
+            <span className="text-[#84817B]">Pending Card / Bank: </span>
+            <span className="font-semibold tabular-nums text-[#181817]">
+              {pendingCard.length + pendingBank.length} (
+              {formatPKR(
+                [...pendingCard, ...pendingBank].reduce((s, p) => s + Number(p.amount), 0)
+              )}
+              )
+            </span>
+          </div>
+        )}
         <div>
           <span className="text-[#84817B]">Verified received: </span>
           <span className="font-semibold tabular-nums text-emerald-700">
@@ -324,6 +339,7 @@ export default function PaymentsPage() {
             <option value="all">All methods</option>
             <option value="easypaisa">Easypaisa</option>
             <option value="jazzcash">JazzCash</option>
+            <option value="card">Card</option>
             <option value="cash">Cash</option>
             <option value="bank_transfer">Bank transfer</option>
           </select>
@@ -343,7 +359,7 @@ export default function PaymentsPage() {
         />
       ) : (
         <div className="bg-white">
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto md:overflow-visible">
             <table className="w-full text-left text-[13px]">
               <thead className="border-b border-black/[0.08] text-[12px] font-medium text-[#84817B]">
                 <tr>
@@ -413,7 +429,7 @@ export default function PaymentsPage() {
                               {isMenuOpen && (
                                 <div
                                   role="menu"
-                                  className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-black/[0.08] bg-white py-1 text-left shadow-lg"
+                                  className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-black/[0.08] bg-white py-1 text-left shadow-lg"
                                 >
                                   <button
                                     type="button"

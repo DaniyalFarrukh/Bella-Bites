@@ -89,10 +89,10 @@ export function calculatePaymentStatus(params: {
   if (refunded > 0 && refunded >= verified && verified > 0) {
     return { status: "refunded", balanceDue };
   }
-  if (verified >= total && total > 0) {
+  if (netPaid >= total && total > 0) {
     return { status: "verified", balanceDue: 0 };
   }
-  if (verified > 0 && verified < total) {
+  if (netPaid > 0 && netPaid < total) {
     return { status: "partially_paid", balanceDue };
   }
   if (pending > 0) {

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { CalendarClock, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
@@ -9,6 +10,7 @@ import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/Da
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { getKarachiDateKey, hasOverlappingReservation } from "@/lib/domain/workflows";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Reservation, ReservationStatus, RestaurantTable } from "@/types/database";
 
 export default function ReservationsPage() {
@@ -19,6 +21,7 @@ export default function ReservationsPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"active" | "all" | "past">("active");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [customerName, setCustomerName] = useState("");
@@ -51,7 +54,10 @@ export default function ReservationsPage() {
       ]);
       if (rRes.error) throw rRes.error;
       setReservations((rRes.data || []) as Reservation[]);
-      setTables((tRes.data || []) as RestaurantTable[]);
+      const sortedTables = ((tRes.data || []) as RestaurantTable[]).sort((a, b) =>
+        a.table_number.localeCompare(b.table_number, undefined, { numeric: true, sensitivity: "base" })
+      );
+      setTables(sortedTables);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load reservations");
     } finally {
@@ -62,6 +68,10 @@ export default function ReservationsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useRealtimeRefresh(["reservations", "restaurant_tables"], loadData, {
+    enabled: isConfigured,
+  });
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,6 +156,23 @@ export default function ReservationsPage() {
       if (err) throw err;
       if (status === "seated") {
         await supabase.from("restaurant_tables").update({ status: "occupied" }).eq("id", res.table_id);
+      } else if (status === "completed") {
+        // Release table only if it has no active/unpaid dine-in orders
+        const { data: openOrders } = await supabase
+          .from("orders")
+          .select("id")
+          .eq("table_id", res.table_id)
+          .neq("status", "cancelled")
+          .or("status.neq.completed,balance_due.gt.0")
+          .limit(1);
+        if (!openOrders || openOrders.length === 0) {
+          await supabase
+            .from("restaurant_tables")
+            .update({ status: "available" })
+            .eq("id", res.table_id)
+            .in("status", ["reserved", "occupied"]);
+        }
+        setNotice(`Reservation ${res.reservation_code} marked completed.`);
       } else if (status === "cancelled" || status === "no_show") {
         // Only release if currently marked reserved (never overwrite occupied/cleaning!)
         await supabase
@@ -192,7 +219,36 @@ export default function ReservationsPage() {
           description="Book a table and Bella Bite will prevent overlapping confirmed bookings automatically."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-1.5">
+            {([
+              {
+                key: "active",
+                label: "Active",
+                count: reservations.filter((r) => r.status === "confirmed" || r.status === "seated").length,
+              },
+              { key: "all", label: "All", count: reservations.length },
+              {
+                key: "past",
+                label: "Completed / Cancelled",
+                count: reservations.filter((r) => !["confirmed", "seated"].includes(r.status)).length,
+              },
+            ] as const).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
+                  statusFilter === tab.key
+                    ? "bg-[#181817] text-white"
+                    : "border border-black/[0.08] bg-white text-[#595753] hover:bg-[#ECEBE7]"
+                }`}
+              >
+                {tab.label} ({tab.count})
+              </button>
+            ))}
+          </div>
+          <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
@@ -207,7 +263,13 @@ export default function ReservationsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-black/[0.05]">
-                {reservations.map((r) => (
+                {reservations
+                  .filter((r) => {
+                    if (statusFilter === "active") return r.status === "confirmed" || r.status === "seated";
+                    if (statusFilter === "past") return !["confirmed", "seated"].includes(r.status);
+                    return true;
+                  })
+                  .map((r) => (
                   <tr key={r.id} className="hover:bg-[#F7F7F5]/50">
                     <td className="px-4 py-3 font-semibold text-[#C9331A]">{r.reservation_code}</td>
                     <td className="px-4 py-3">
@@ -228,6 +290,26 @@ export default function ReservationsPage() {
                     <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
                     <td className="px-4 py-3 text-right">
                       <div className="inline-flex gap-1.5">
+                        {r.status === "seated" && (
+                          <>
+                            {r.table_id && (
+                              <Link
+                                href={`/orders/new?type=dine_in&tableId=${r.table_id}&name=${encodeURIComponent(r.customer_name)}&phone=${encodeURIComponent(r.customer_phone || "")}`}
+                                className="inline-flex h-8 items-center rounded-lg bg-[#C9331A] px-3 text-[12px] font-semibold text-white hover:bg-[#AE2912]"
+                              >
+                                Take order
+                              </Link>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => updateStatus(r, "completed")}
+                              className="inline-flex h-8 items-center rounded-lg border border-black/[0.12] bg-white px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F1F0EC] disabled:opacity-50"
+                            >
+                              Complete
+                            </button>
+                          </>
+                        )}
                         {r.status === "confirmed" && (
                           <>
                             <button
@@ -253,7 +335,8 @@ export default function ReservationsPage() {
               </tbody>
             </table>
           </div>
-        </div>
+          </div>
+        </>
       )}
 
       <Modal

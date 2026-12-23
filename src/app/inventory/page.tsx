@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   Beef,
   CakeSlice,
@@ -8,9 +9,11 @@ import {
   ChevronRight,
   CupSoda,
   Flame,
+  ImagePlus,
   Milk,
   Package,
   Plus,
+  Trash2,
   Utensils,
   Wheat,
 } from "lucide-react";
@@ -18,10 +21,18 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
 import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { ItemThumbnail, resolveItemPhoto } from "@/components/ui/ItemThumbnail";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
-import { ALL_UNIT_OPTIONS, convertQuantity } from "@/lib/domain/units";
+import {
+  ALL_UNIT_OPTIONS,
+  areUnitsCompatible,
+  convertQuantity,
+  getCompatibleUnits,
+} from "@/lib/domain/units";
+import { getKarachiDateKey } from "@/lib/domain/workflows";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Ingredient, Supplier, UnitCode } from "@/types/database";
 
@@ -126,7 +137,16 @@ export default function InventoryPage() {
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(isConfigured);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [lightboxIng, setLightboxIng] = useState<{ ing: Ingredient; src: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Quick inline "Add stock" state inside Ingredient Details modal
+  const [quickQty, setQuickQty] = useState("");
+  const [quickUnit, setQuickUnit] = useState<UnitCode>("pcs");
+  const [quickCost, setQuickCost] = useState("0");
+  const [quickBusy, setQuickBusy] = useState(false);
 
   const [filterLow, setFilterLow] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -137,12 +157,15 @@ export default function InventoryPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Meat & Poultry");
+  const [newCategoryName, setNewCategoryName] = useState("");
   const [baseUnit, setBaseUnit] = useState<UnitCode>("g");
   const [purchaseUnit, setPurchaseUnit] = useState<UnitCode>("kg");
   const [purchaseCost, setPurchaseCost] = useState("0");
   const [initialQty, setInitialQty] = useState("0");
   const [minStock, setMinStock] = useState("1000");
   const [supplierId, setSupplierId] = useState("");
+  const [newSupplierName, setNewSupplierName] = useState("");
+  const [newSupplierPhone, setNewSupplierPhone] = useState("");
 
   const loadData = useCallback(async () => {
     if (!isConfigured) {
@@ -180,25 +203,63 @@ export default function InventoryPage() {
     e.preventDefault();
     try {
       setError(null);
+      setNotice(null);
+
+      const finalCategory =
+        category === "__new__" ? newCategoryName.trim() : category.trim();
+      if (!finalCategory) {
+        setError("Enter a name for the new category.");
+        return;
+      }
+
       const supabase = createClient();
-      const qtyBase = convertQuantity(Number(initialQty || 0), purchaseUnit, baseUnit);
-      const unitFactor = convertQuantity(1, purchaseUnit, baseUnit);
+      let finalSupplierId: string | null = supplierId || null;
+
+      if (supplierId === "__new__") {
+        if (!newSupplierName.trim() || !newSupplierPhone.trim()) {
+          setError("Enter both supplier name and phone number.");
+          return;
+        }
+        const { data: createdSupplier, error: supErr } = await supabase
+          .from("suppliers")
+          .insert({
+            name: newSupplierName.trim(),
+            phone: newSupplierPhone.trim(),
+          })
+          .select("id")
+          .single();
+        if (supErr) throw supErr;
+        finalSupplierId = createdSupplier.id;
+      }
+
+      const safePurchaseUnit = areUnitsCompatible(purchaseUnit, baseUnit)
+        ? purchaseUnit
+        : baseUnit;
+      const qtyBase = convertQuantity(Number(initialQty || 0), safePurchaseUnit, baseUnit);
+      const unitFactor = convertQuantity(1, safePurchaseUnit, baseUnit);
       const costPerBase = unitFactor > 0 ? Number(purchaseCost || 0) / unitFactor : 0;
 
       const { error: err } = await supabase.from("ingredients").insert({
         name: name.trim(),
-        category,
+        category: finalCategory,
         base_unit_code: baseUnit,
-        purchase_unit_code: purchaseUnit,
+        purchase_unit_code: safePurchaseUnit,
         current_quantity: qtyBase,
         cost_per_base_unit: costPerBase,
         last_purchase_cost: Number(purchaseCost || 0),
         minimum_stock_level: Number(minStock || 0),
-        supplier_id: supplierId || null,
+        supplier_id: finalSupplierId,
       });
       if (err) throw err;
+
       setAddOpen(false);
       setName("");
+      setCategory(finalCategory);
+      setNewCategoryName("");
+      setSupplierId("");
+      setNewSupplierName("");
+      setNewSupplierPhone("");
+      setNotice(`Added "${name.trim()}" to ${finalCategory}.`);
       loadData();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add ingredient. Try again.");
@@ -261,6 +322,154 @@ export default function InventoryPage() {
       return a.categoryName.localeCompare(b.categoryName);
     });
 
+  const handleUploadIngredientPhoto = async (ing: Ingredient, file: File) => {
+    setUploadingPhoto(true);
+    setError(null);
+    try {
+      if (file.size > 5 * 1024 * 1024) {
+        throw new Error("Image must be 5 MB or smaller.");
+      }
+      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const filePath = `ingredients/${ing.id}-${Date.now()}.${ext}`;
+      const supabase = createClient();
+      const { error: upErr } = await supabase.storage
+        .from("menu-images")
+        .upload(filePath, file, { upsert: true, contentType: file.type });
+      if (upErr) throw upErr;
+      const { data: pub } = supabase.storage.from("menu-images").getPublicUrl(filePath);
+      const { error: dbErr } = await supabase
+        .from("ingredients")
+        .update({ image_url: pub.publicUrl })
+        .eq("id", ing.id);
+      if (dbErr) throw dbErr;
+      if (ing.image_url) {
+        const marker = "/menu-images/";
+        const idx = ing.image_url.indexOf(marker);
+        if (idx !== -1) {
+          const oldPath = decodeURIComponent(ing.image_url.slice(idx + marker.length).split("?")[0]);
+          if (oldPath && oldPath !== filePath) {
+            await supabase.storage.from("menu-images").remove([oldPath]);
+          }
+        }
+      }
+      setSelectedIngredient({ ...ing, image_url: pub.publicUrl });
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not upload photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleRemoveIngredientPhoto = async (ing: Ingredient) => {
+    if (!ing.image_url) return;
+    if (!window.confirm(`Remove photo for "${ing.name}"?`)) return;
+    setUploadingPhoto(true);
+    setError(null);
+    try {
+      const supabase = createClient();
+      const { error: dbErr } = await supabase
+        .from("ingredients")
+        .update({ image_url: null })
+        .eq("id", ing.id);
+      if (dbErr) throw dbErr;
+      const marker = "/menu-images/";
+      const idx = ing.image_url.indexOf(marker);
+      if (idx !== -1) {
+        const oldPath = decodeURIComponent(ing.image_url.slice(idx + marker.length).split("?")[0]);
+        if (oldPath) {
+          await supabase.storage.from("menu-images").remove([oldPath]);
+        }
+      }
+      setSelectedIngredient({ ...ing, image_url: null });
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove photo.");
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const openIngredientDetails = (ing: Ingredient) => {
+    setSelectedIngredient(ing);
+    setQuickQty("");
+    const safeUnit = areUnitsCompatible(ing.purchase_unit_code, ing.base_unit_code)
+      ? ing.purchase_unit_code
+      : ing.base_unit_code;
+    setQuickUnit(safeUnit);
+    setQuickCost(String(ing.last_purchase_cost || 0));
+  };
+
+  const handleQuickAddStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedIngredient) return;
+    const qtyNum = Number(quickQty);
+    const costNum = Math.max(0, Number(quickCost || 0));
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0) {
+      setError("Enter a stock quantity greater than 0.");
+      return;
+    }
+    setQuickBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const totalCost = Math.round(qtyNum * costNum * 100) / 100;
+      const poNumber = `PO-${Date.now().toString().slice(-6)}`;
+      const baseAdded = convertQuantity(qtyNum, quickUnit, selectedIngredient.base_unit_code);
+
+      const { data: purchase, error: pErr } = await supabase
+        .from("purchases")
+        .insert({
+          purchase_number: poNumber,
+          supplier_id: selectedIngredient.supplier_id || null,
+          status: "draft",
+          purchase_date: getKarachiDateKey(),
+          total_amount: totalCost,
+          notes: "Quick stock add from Inventory",
+          created_by: user?.id || null,
+        })
+        .select("id")
+        .single();
+      if (pErr) throw pErr;
+
+      const { error: itemErr } = await supabase.from("purchase_items").insert({
+        purchase_id: purchase.id,
+        ingredient_id: selectedIngredient.id,
+        ordered_quantity: qtyNum,
+        received_quantity: 0,
+        unit_code: quickUnit,
+        unit_cost: costNum,
+        total_cost: totalCost,
+      });
+      if (itemErr) throw itemErr;
+
+      const { error: rpcErr } = await supabase.rpc("receive_purchase", {
+        p_purchase_id: purchase.id,
+        p_notes: "Quick stock add from Inventory",
+      });
+      if (rpcErr) throw rpcErr;
+
+      setNotice(
+        `Added ${qtyNum} ${quickUnit} to ${selectedIngredient.name} (+${baseAdded.toLocaleString("en-PK")} ${selectedIngredient.base_unit_code}).`
+      );
+      setQuickQty("");
+      setSelectedIngredient({
+        ...selectedIngredient,
+        current_quantity: Number(selectedIngredient.current_quantity) + baseAdded,
+        last_purchase_cost: costNum > 0 ? costNum : selectedIngredient.last_purchase_cost,
+      });
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add stock.");
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
   const isCategoryOpen = (categoryName: string, lowCount: number) => {
     if (search.trim() || filterLow || selectedCategory !== "all") return true;
     if (openCategories[categoryName] !== undefined) return openCategories[categoryName];
@@ -299,6 +508,11 @@ export default function InventoryPage() {
       {error && (
         <div className="mb-3">
           <ErrorBanner message={error} onRetry={loadData} />
+        </div>
+      )}
+      {notice && (
+        <div className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
+          {notice}
         </div>
       )}
 
@@ -472,11 +686,17 @@ export default function InventoryPage() {
                           <button
                             key={ing.id}
                             type="button"
-                            onClick={() => setSelectedIngredient(ing)}
-                            className={`${ROW_GRID} h-[48px] w-full px-4 text-left text-[13px] transition-colors hover:bg-[#F7F7F5]`}
+                            onClick={() => openIngredientDetails(ing)}
+                            className={`${ROW_GRID} min-h-[52px] w-full px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-[#F7F7F5]`}
                           >
-                            <div className="truncate pl-6 font-normal text-[#181817] sm:pl-7">
-                              {ing.name}
+                            <div className="flex min-w-0 items-center gap-2.5 pl-4 font-normal text-[#181817] sm:pl-6">
+                              <ItemThumbnail
+                                name={ing.name}
+                                category={ing.category}
+                                imageUrl={ing.image_url}
+                                size="sm"
+                              />
+                              <span className="truncate font-medium">{ing.name}</span>
                             </div>
                             <div
                               className={`tabular-nums ${
@@ -517,6 +737,80 @@ export default function InventoryPage() {
       >
         {selectedIngredient && (
           <div className="space-y-3 text-[13px]">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F7F7F5] p-3">
+              <div className="flex items-center gap-3">
+                {(() => {
+                  const resolved = resolveItemPhoto(
+                    selectedIngredient.name,
+                    selectedIngredient.category,
+                    selectedIngredient.image_url
+                  );
+                  if (resolved) {
+                    return (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxIng({ ing: selectedIngredient, src: resolved })
+                        }
+                        title="Open & rotate photo"
+                        className="shrink-0 rounded-xl transition-transform hover:scale-105"
+                      >
+                        <ItemThumbnail
+                          name={selectedIngredient.name}
+                          category={selectedIngredient.category}
+                          imageUrl={selectedIngredient.image_url}
+                          size="lg"
+                        />
+                      </button>
+                    );
+                  }
+                  return (
+                    <ItemThumbnail
+                      name={selectedIngredient.name}
+                      category={selectedIngredient.category}
+                      imageUrl={selectedIngredient.image_url}
+                      size="lg"
+                    />
+                  );
+                })()}
+                <div className="text-[12px] text-[#595753]">
+                  {selectedIngredient.image_url ? "Tap photo to view or rotate" : "Default icon shown"}
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F1F0EC] ${
+                    uploadingPhoto ? "pointer-events-none opacity-50" : ""
+                  }`}
+                >
+                  <ImagePlus className="h-3.5 w-3.5 text-[#595753]" />
+                  {selectedIngredient.image_url ? "Change" : "Add photo"}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    capture="environment"
+                    className="hidden"
+                    disabled={uploadingPhoto}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleUploadIngredientPhoto(selectedIngredient, f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+                {selectedIngredient.image_url && (
+                  <button
+                    type="button"
+                    disabled={uploadingPhoto}
+                    onClick={() => handleRemoveIngredientPhoto(selectedIngredient)}
+                    aria-label="Remove photo"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-3 border-b border-black/[0.08] pb-3">
               <div>
                 <div className="text-[12px] text-[#84817B]">In stock (exact)</div>
@@ -558,15 +852,85 @@ export default function InventoryPage() {
                 </div>
               </div>
             </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedIngredient(null)}
-                className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
-              >
-                Close
-              </button>
-            </div>
+            <form
+              onSubmit={handleQuickAddStock}
+              className="space-y-2.5 rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-3.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[13px] font-semibold text-[#181817]">
+                  Add stock right here
+                </div>
+                <Link
+                  href={`/inventory/receiving?ingredientId=${selectedIngredient.id}`}
+                  onClick={() => setSelectedIngredient(null)}
+                  className="text-[12px] font-medium text-[#595753] hover:text-[#C9331A] hover:underline"
+                >
+                  Full form
+                </Link>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-[#595753]">
+                    Quantity
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    required
+                    value={quickQty}
+                    onChange={(e) => setQuickQty(e.target.value)}
+                    placeholder="e.g. 5"
+                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[13px] tabular-nums outline-none focus:border-[#C9331A]"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-[#595753]">
+                    Unit
+                  </label>
+                  <select
+                    value={quickUnit}
+                    onChange={(e) => setQuickUnit(e.target.value as UnitCode)}
+                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2 text-[13px]"
+                  >
+                    {getCompatibleUnits(selectedIngredient.base_unit_code).map((u) => (
+                      <option key={u.code} value={u.code}>
+                        {u.code}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-[#595753]">
+                    Cost / {quickUnit}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={quickCost}
+                    onChange={(e) => setQuickCost(e.target.value)}
+                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[13px] tabular-nums outline-none focus:border-[#C9331A]"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIngredient(null)}
+                  className="h-9 rounded-lg border border-black/[0.1] bg-white px-4 font-medium"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={quickBusy}
+                  className="inline-flex h-9 items-center rounded-lg bg-[#C9331A] px-4 font-semibold text-white hover:bg-[#AE2912] disabled:opacity-60"
+                >
+                  {quickBusy ? "Adding..." : "+ Add to stock"}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </Modal>
@@ -587,18 +951,34 @@ export default function InventoryPage() {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="mb-1 block font-medium">Category</label>
-              <input
+              <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
-              />
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  if (e.target.value !== "__new__") setNewCategoryName("");
+                }}
+                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-[#C9331A]"
+              >
+                {allCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+                <option value="__new__">+ Add new category...</option>
+              </select>
             </div>
             <div>
               <label className="mb-1 block font-medium">Supplier</label>
               <select
                 value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3"
+                onChange={(e) => {
+                  setSupplierId(e.target.value);
+                  if (e.target.value !== "__new__") {
+                    setNewSupplierName("");
+                    setNewSupplierPhone("");
+                  }
+                }}
+                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-[#C9331A]"
               >
                 <option value="">None</option>
                 {suppliers.map((s) => (
@@ -606,15 +986,68 @@ export default function InventoryPage() {
                     {s.name}
                   </option>
                 ))}
+                <option value="__new__">+ Add new supplier...</option>
               </select>
             </div>
           </div>
+
+          {category === "__new__" && (
+            <div className="rounded-lg border border-black/[0.08] bg-[#F7F7F5] p-2.5">
+              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                New category name
+              </label>
+              <input
+                required
+                autoFocus
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="e.g. Seafood, Frozen Items"
+                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+              />
+            </div>
+          )}
+
+          {supplierId === "__new__" && (
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-black/[0.08] bg-[#F7F7F5] p-2.5">
+              <div>
+                <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                  New supplier name
+                </label>
+                <input
+                  required
+                  value={newSupplierName}
+                  onChange={(e) => setNewSupplierName(e.target.value)}
+                  placeholder="e.g. Mansehra Farms"
+                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                  Phone number
+                </label>
+                <input
+                  required
+                  value={newSupplierPhone}
+                  onChange={(e) => setNewSupplierPhone(e.target.value)}
+                  placeholder="03xx-xxxxxxx"
+                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                />
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="mb-1 block font-medium">Storage unit</label>
               <select
                 value={baseUnit}
-                onChange={(e) => setBaseUnit(e.target.value as UnitCode)}
+                onChange={(e) => {
+                  const nextBase = e.target.value as UnitCode;
+                  setBaseUnit(nextBase);
+                  if (!areUnitsCompatible(purchaseUnit, nextBase)) {
+                    setPurchaseUnit(nextBase);
+                  }
+                }}
                 className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3"
               >
                 {ALL_UNIT_OPTIONS.map((u) => (
@@ -627,11 +1060,11 @@ export default function InventoryPage() {
             <div>
               <label className="mb-1 block font-medium">Purchase unit</label>
               <select
-                value={purchaseUnit}
+                value={areUnitsCompatible(purchaseUnit, baseUnit) ? purchaseUnit : baseUnit}
                 onChange={(e) => setPurchaseUnit(e.target.value as UnitCode)}
                 className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3"
               >
-                {ALL_UNIT_OPTIONS.map((u) => (
+                {getCompatibleUnits(baseUnit).map((u) => (
                   <option key={u.code} value={u.code}>
                     {u.label}
                   </option>
@@ -691,6 +1124,25 @@ export default function InventoryPage() {
           </div>
         </form>
       </Modal>
+
+      <ImageLightbox
+        open={Boolean(lightboxIng)}
+        src={lightboxIng?.src || null}
+        alt={lightboxIng?.ing.name || "Ingredient photo"}
+        onClose={() => setLightboxIng(null)}
+        onSaveRotation={
+          lightboxIng
+            ? async (blob) => {
+                const file = new File(
+                  [blob],
+                  `${lightboxIng.ing.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.jpg`,
+                  { type: "image/jpeg" }
+                );
+                await handleUploadIngredientPhoto(lightboxIng.ing, file);
+              }
+            : undefined
+        }
+      />
     </AppShell>
   );
 }

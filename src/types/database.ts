@@ -2,6 +2,10 @@ export type StaffRole = "admin" | "manager" | "cashier" | "waiter" | "kitchen" |
 
 export type OrderType = "dine_in" | "takeaway" | "delivery";
 
+export type OrderSource = "walk_in" | "phone" | "whatsapp" | "foodpanda";
+
+export type KitchenStation = "fast_food" | "chinese" | "drinks" | "desserts";
+
 export type OrderStatus =
   | "draft"
   | "confirmed"
@@ -22,7 +26,7 @@ export type DeliveryStatus =
   | "failed_delivery"
   | "cancelled";
 
-export type PaymentMethod = "cash" | "easypaisa" | "jazzcash" | "bank_transfer" | "mixed";
+export type PaymentMethod = "cash" | "card" | "easypaisa" | "jazzcash" | "bank_transfer" | "mixed";
 
 export type PaymentStatus =
   | "unpaid"
@@ -149,6 +153,7 @@ export interface Ingredient {
   sku: string | null;
   name: string;
   category: string;
+  image_url?: string | null;
   current_quantity: number;
   base_unit_code: UnitCode;
   purchase_unit_code: UnitCode;
@@ -202,9 +207,56 @@ export interface MenuItem {
   is_available: boolean;
   is_active: boolean;
   prep_time_minutes: number;
+  kitchen_station?: KitchenStation;
   sort_order: number;
   menu_categories?: { name: string; slug: string } | null;
   menu_variants?: MenuVariant[];
+}
+
+export interface DealItem {
+  id: string;
+  deal_id: string;
+  menu_item_id: string;
+  variant_id: string | null;
+  quantity: number;
+  menu_items?: { id: string; name: string; base_price: number } | null;
+  menu_variants?: { id: string; name: string; price: number } | null;
+}
+
+export interface Deal {
+  id: string;
+  name: string;
+  description: string | null;
+  deal_price: number;
+  original_price: number;
+  image_url: string | null;
+  is_available: boolean;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  deal_items?: DealItem[];
+}
+
+export interface StaffShift {
+  id: string;
+  shift_number: string;
+  opened_by: string;
+  closed_by: string | null;
+  opened_at: string;
+  closed_at: string | null;
+  opening_cash: number;
+  expected_cash: number;
+  counted_cash: number | null;
+  cash_difference: number | null;
+  total_orders: number;
+  total_sales: number;
+  verified_cash_sales: number;
+  verified_digital_sales: number;
+  status: "open" | "closed";
+  notes: string | null;
+  created_at: string;
+  opener?: { full_name: string } | null;
+  closer?: { full_name: string } | null;
 }
 
 export interface Rider {
@@ -223,6 +275,7 @@ export interface Order {
   order_number: string;
   invoice_number: string;
   order_type: OrderType;
+  order_source?: OrderSource;
   status: OrderStatus;
   kitchen_status: KitchenStatus;
   delivery_status: DeliveryStatus;

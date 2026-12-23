@@ -1,23 +1,28 @@
 @import "tailwindcss";
 
 :root {
-  /* Neutral ramp — quiet warm graphite paper */
-  --bb-canvas: #f7f7f5;
+  /* Blink-inspired crisp POS canvas & elevation */
+  --bb-canvas: #f5f6f9;
   --bb-surface: #ffffff;
-  --bb-subtle: #f1f0ec;
+  --bb-subtle: #eff1f5;
   --bb-border: rgba(24, 24, 23, 0.08);
   --bb-border-strong: rgba(24, 24, 23, 0.14);
 
-  /* Three text roles */
-  --bb-ink: #181817;
-  --bb-ink-secondary: #595753;
-  --bb-ink-muted: #84817b;
+  /* Branded sidebar — Bella Bite deep flame burgundy */
+  --bb-sidebar-from: #8c2113;
+  --bb-sidebar-mid: #6e180d;
+  --bb-sidebar-to: #4a0f08;
+
+  /* Text hierarchy */
+  --bb-ink: #18181b;
+  --bb-ink-secondary: #52525b;
+  --bb-ink-muted: #71717a;
 
   /* Single brand accent drawn from Bella Bite flame logo */
   --bb-accent: #c9331a;
   --bb-accent-hover: #ae2912;
   --bb-accent-soft: #fdf2f0;
-  --bb-accent-border: rgba(201, 51, 26, 0.18);
+  --bb-accent-border: rgba(201, 51, 26, 0.22);
 }
 
 @theme inline {
@@ -38,6 +43,19 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+}
+
+.bb-sidebar-bg {
+  background: linear-gradient(
+    180deg,
+    var(--bb-sidebar-from) 0%,
+    var(--bb-sidebar-mid) 52%,
+    var(--bb-sidebar-to) 100%
+  );
+}
+
+.bb-pos-shadow {
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.045);
 }
 
 /* Remove 300ms tap delay on Android/iOS touch devices */
@@ -62,11 +80,15 @@ textarea {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(24, 24, 23, 0.14);
+  background: rgba(24, 24, 23, 0.16);
   border-radius: 999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(24, 24, 23, 0.24);
+  background: rgba(24, 24, 23, 0.26);
+}
+
+.bb-sidebar-bg ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
 }
 
 @media print {

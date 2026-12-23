@@ -346,12 +346,12 @@ export default function OrdersPage() {
     };
   };
 
-  // Live counts for tabs
+  // Live counts for tabs (Dine-in/Takeaway/Delivery counts reflect active orders so numbers match)
   const activeOrdersAll = orders.filter((o) => !isFinishedAndPaid(o));
   const finishedOrdersAll = orders.filter((o) => isFinishedAndPaid(o));
-  const dineInCount = orders.filter((o) => o.order_type === "dine_in").length;
-  const takeawayCount = orders.filter((o) => o.order_type === "takeaway").length;
-  const deliveryCount = orders.filter((o) => o.order_type === "delivery").length;
+  const dineInCount = activeOrdersAll.filter((o) => o.order_type === "dine_in").length;
+  const takeawayCount = activeOrdersAll.filter((o) => o.order_type === "takeaway").length;
+  const deliveryCount = activeOrdersAll.filter((o) => o.order_type === "delivery").length;
 
   const matchesSearch = (o: Order) => {
     if (!search.trim()) return true;
@@ -375,7 +375,7 @@ export default function OrdersPage() {
       }
       if (activeTab === "active") return !isFinishedAndPaid(o);
       if (activeTab === "all") return true;
-      return o.order_type === activeTab;
+      return o.order_type === activeTab && !isFinishedAndPaid(o);
     })
     .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
@@ -462,6 +462,12 @@ export default function OrdersPage() {
     | { kind: "label"; label: string };
 
   const getNextStep = (order: Order): NextStep => {
+    const isAlreadyOutOrDelivered =
+      order.order_type === "delivery" &&
+      (order.delivery_status === "rider_assigned" ||
+        order.delivery_status === "dispatched" ||
+        order.delivery_status === "delivered");
+
     const isUnstarted =
       order.status === "draft" ||
       order.status === "confirmed" ||
@@ -469,6 +475,7 @@ export default function OrdersPage() {
       order.kitchen_status === "pending";
 
     if (
+      !isAlreadyOutOrDelivered &&
       order.status !== "cancelled" &&
       order.status !== "completed" &&
       order.kitchen_status !== "ready" &&
@@ -484,6 +491,7 @@ export default function OrdersPage() {
     }
 
     if (
+      !isAlreadyOutOrDelivered &&
       order.status !== "cancelled" &&
       order.status !== "completed" &&
       (order.status === "preparing" || order.kitchen_status === "preparing")
@@ -530,8 +538,8 @@ export default function OrdersPage() {
     if (Number(order.balance_due) > 0 && order.status !== "cancelled") {
       return {
         kind: "button",
-        label: "Collect cash",
-        onClick: () => router.push(`/orders/${order.id}`),
+        label: "Take payment",
+        onClick: () => router.push(`/orders/${order.id}?pay=1`),
         style: "outlined",
       };
     }
@@ -558,16 +566,17 @@ export default function OrdersPage() {
         key={order.id}
         className={`${ORDER_ROW_GRID} border-b border-black/[0.07] last:border-b-0`}
       >
-        {/* Column 1: Table / Customer (bold place, then name; order # & phone small grey underneath) */}
+        {/* Column 1: Table / Customer (bold place, then name; phone small grey underneath) */}
         <Link href={`/orders/${order.id}`} className="min-w-0">
           <div className="truncate text-[14px] hover:text-[#C9331A]">
             <span className="font-semibold text-[#181817]">{getWhereLabel(order)}</span>{" "}
             <span className="text-[#595753]">{order.customer_name?.trim() || "Walk-in"}</span>
           </div>
-          <div className="mt-0.5 truncate text-[12px] text-[#84817B]">
-            #{order.order_number}
-            {order.customer_phone ? ` · ${order.customer_phone}` : ""}
-          </div>
+          {order.customer_phone && (
+            <div className="mt-0.5 truncate text-[12px] text-[#84817B]">
+              {order.customer_phone}
+            </div>
+          )}
         </Link>
 
         {/* Column 2: Status + waiting time underneath */}
@@ -636,7 +645,7 @@ export default function OrdersPage() {
             {isMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-20 mt-1 w-44 rounded-lg border border-black/[0.08] bg-white py-1 shadow-lg"
+                className="absolute right-0 top-full z-30 mt-1 w-44 rounded-lg border border-black/[0.08] bg-white py-1 shadow-lg"
               >
                 <Link
                   href={`/orders/${order.id}/receipt`}
@@ -802,7 +811,7 @@ export default function OrdersPage() {
               return (
                 <section
                   key={typeKey}
-                  className={`overflow-hidden rounded-xl border border-black/[0.08] border-l-[3px] bg-white shadow-xs ${meta.cardBorder}`}
+                  className={`rounded-xl border border-black/[0.08] border-l-[3px] bg-white shadow-xs ${meta.cardBorder}`}
                 >
                   <button
                     type="button"
@@ -811,7 +820,9 @@ export default function OrdersPage() {
                     }
                     aria-expanded={isOpen}
                     className={`flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors ${meta.headerBg} ${
-                      isOpen ? "border-b border-black/[0.08]" : ""
+                      isOpen
+                        ? "rounded-tr-[11px] border-b border-black/[0.08]"
+                        : "rounded-r-[11px]"
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-3">

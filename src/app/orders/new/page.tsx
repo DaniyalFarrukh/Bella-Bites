@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp, Loader2, Minus, Plus, Trash2, X } from "lucide-
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { ItemThumbnail } from "@/components/ui/ItemThumbnail";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { calculateOrderTotals, formatPKR } from "@/lib/domain/calculations";
@@ -17,9 +18,11 @@ import {
 } from "@/lib/offline/syncQueue";
 import type {
   Addon,
+  Deal,
   MenuCategory,
   MenuItem,
   MenuVariant,
+  OrderSource,
   OrderType,
   PaymentMethod,
   RestaurantSettings,
@@ -40,6 +43,8 @@ function CreateOrderContent() {
   const searchParams = useSearchParams();
   const presetType = (searchParams.get("type") as OrderType) || "dine_in";
   const presetTableId = searchParams.get("tableId") || "";
+  const presetName = searchParams.get("name") || "";
+  const presetPhone = searchParams.get("phone") || "";
   const { isConfigured } = getSupabaseEnv();
 
   const [loading, setLoading] = useState(isConfigured);
@@ -50,10 +55,12 @@ function CreateOrderContent() {
 
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
+  const [deals, setDeals] = useState<Deal[]>([]);
   const [addons, setAddons] = useState<Addon[]>([]);
   const [tables, setTables] = useState<RestaurantTable[]>([]);
   const [settings, setSettings] = useState<RestaurantSettings | null>(null);
 
+  const [catalogMode, setCatalogMode] = useState<"all" | "items" | "deals">("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [menuSearch, setMenuSearch] = useState("");
   const [variantItem, setVariantItem] = useState<MenuItem | null>(null);
@@ -61,9 +68,10 @@ function CreateOrderContent() {
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   const [orderType, setOrderType] = useState<OrderType>(presetType);
+  const [orderSource, setOrderSource] = useState<OrderSource>("walk_in");
   const [tableId, setTableId] = useState<string>(presetTableId);
-  const [customerName, setCustomerName] = useState("");
-  const [customerPhone, setCustomerPhone] = useState("");
+  const [customerName, setCustomerName] = useState(presetName);
+  const [customerPhone, setCustomerPhone] = useState(presetPhone);
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [specialInstructions, setSpecialInstructions] = useState("");
@@ -79,11 +87,17 @@ function CreateOrderContent() {
     }
     try {
       const supabase = createClient();
-      const [catRes, itemRes, addonRes, tableRes, settingsRes] = await Promise.all([
+      const [catRes, itemRes, dealRes, addonRes, tableRes, settingsRes] = await Promise.all([
         supabase.from("menu_categories").select("*").eq("is_active", true).order("sort_order"),
         supabase
           .from("menu_items")
           .select("*, menu_categories(name, slug), menu_variants(*)")
+          .eq("is_active", true)
+          .eq("is_available", true)
+          .order("sort_order"),
+        supabase
+          .from("deals")
+          .select("*, deal_items(*, menu_items(id, name, base_price), menu_variants(id, name, price))")
           .eq("is_active", true)
           .eq("is_available", true)
           .order("sort_order"),
@@ -103,6 +117,7 @@ function CreateOrderContent() {
 
       setCategories(nextCategories);
       setMenuItems(nextItems);
+      setDeals((dealRes.data || []) as Deal[]);
       setAddons(nextAddons);
       setTables(nextTables);
       if (nextSettings) setSettings(nextSettings);
@@ -197,6 +212,65 @@ function CreateOrderContent() {
         },
       ];
     });
+  };
+
+  const handlePhoneAutofill = async (phoneVal: string) => {
+    setCustomerPhone(phoneVal);
+    const clean = phoneVal.replace(/\D/g, "");
+    if (clean.length < 10 || !isConfigured) return;
+    try {
+      const supabase = createClient();
+      const { data } = await supabase
+        .from("orders")
+        .select("customer_name, delivery_address")
+        .ilike("customer_phone", `%${clean.slice(-8)}%`)
+        .not("delivery_address", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (data) {
+        if (!customerName.trim() && data.customer_name) setCustomerName(data.customer_name);
+        if (!deliveryAddress.trim() && data.delivery_address) setDeliveryAddress(data.delivery_address);
+      }
+    } catch {
+      // Ignore silent autofill failures
+    }
+  };
+
+  const addDealToCart = (deal: Deal) => {
+    const dealItems = deal.deal_items || [];
+    if (dealItems.length === 0) return;
+    const totalOrig = dealItems.reduce((sum, di) => {
+      const unitP = Number(di.menu_variants?.price ?? di.menu_items?.base_price ?? 0);
+      return sum + unitP * Number(di.quantity || 1);
+    }, 0);
+    const ratio = totalOrig > 0 ? Number(deal.deal_price) / totalOrig : 1;
+
+    dealItems.forEach((di) => {
+      const menuItem = menuItems.find((m) => m.id === di.menu_item_id);
+      if (!menuItem) return;
+      const variant = di.variant_id
+        ? menuItem.menu_variants?.find((v) => v.id === di.variant_id) || null
+        : null;
+      const origUnit = Number(variant?.price ?? menuItem.base_price);
+      const discountedUnit = Math.round(origUnit * ratio * 100) / 100;
+      const patchedItem: MenuItem = { ...menuItem, base_price: discountedUnit };
+      const patchedVariant: MenuVariant | null = variant
+        ? { ...variant, price: discountedUnit }
+        : null;
+      setCart((prev) => [
+        ...prev,
+        {
+          key: `deal:${deal.id}:${di.id}:${Date.now()}:${Math.random().toString(36).slice(2, 5)}`,
+          menuItem: patchedItem,
+          variant: patchedVariant,
+          quantity: Number(di.quantity || 1),
+          addons: [],
+          specialInstructions: `Deal: ${deal.name}`,
+        },
+      ]);
+    });
+    setNotice(`Added deal "${deal.name}" (${formatPKR(deal.deal_price)}) to order.`);
   };
 
   const handleTileClick = (item: MenuItem) => {
@@ -370,6 +444,7 @@ function CreateOrderContent() {
         p_items: rpcItems,
         p_client_order_id: clientOrderId,
         p_confirmed_at: nowIso,
+        p_order_source: orderSource,
       });
 
       if (orderErr) throw orderErr;
@@ -395,32 +470,67 @@ function CreateOrderContent() {
     return true;
   });
 
+  const getCatDot = (slug: string, name: string): string => {
+    const key = `${slug} ${name}`.toLowerCase();
+    if (key.includes("pizza")) return "bg-orange-500";
+    if (key.includes("burger")) return "bg-amber-500";
+    if (key.includes("wrap") || key.includes("chicken")) return "bg-yellow-500";
+    if (key.includes("starter") || key.includes("side")) return "bg-lime-600";
+    if (key.includes("soup")) return "bg-rose-500";
+    if (key.includes("gravy") || key.includes("gravies") || key.includes("thai")) return "bg-red-500";
+    if (key.includes("korean")) return "bg-fuchsia-500";
+    if (key.includes("chow") || key.includes("rice") || key.includes("pasta")) return "bg-indigo-500";
+    if (key.includes("drink")) return "bg-teal-500";
+    if (key.includes("dessert")) return "bg-violet-500";
+    return "bg-stone-400";
+  };
+
+  const groupedSections = categories
+    .filter((cat) => selectedCategory === "all" || cat.id === selectedCategory)
+    .map((cat) => ({
+      category: cat,
+      items: visibleItems
+        .filter((i) => i.category_id === cat.id)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    }))
+    .filter((g) => g.items.length > 0);
+
+  const getCartQtyForItem = (itemId: string) =>
+    cart
+      .filter((c) => c.menuItem.id === itemId)
+      .reduce((sum, c) => sum + c.quantity, 0);
+
   const renderOrderPanel = (inDrawer = false) => (
     <div
       className={`flex flex-col bg-white ${
         inDrawer
           ? "h-full"
-          : "rounded-xl border border-black/[0.08] lg:sticky lg:top-[84px] lg:h-[calc(100vh-116px)]"
+          : "bb-pos-shadow rounded-2xl border border-black/[0.06] lg:sticky lg:top-[84px] lg:h-[calc(100vh-116px)]"
       }`}
     >
-      {/* Top fixed area: order type + required table/delivery fields */}
-      <div className="shrink-0 space-y-3 border-b border-black/[0.08] p-3.5">
-        {inDrawer && (
-          <div className="flex items-center justify-between">
-            <span className="text-[15px] font-semibold text-[#181817]">Your order</span>
+      {/* Top fixed area: BlinkPOS Order Header + Order Type + Source */}
+      <div className="shrink-0 space-y-2.5 border-b border-black/[0.06] p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="text-[15px] font-semibold text-[#18181B]">Purchase Items</div>
+            <div className="text-[11px] text-[#71717A]">
+              {totalItemCount} item{totalItemCount === 1 ? "" : "s"} in cart
+            </div>
+          </div>
+          {inDrawer && (
             <button
               type="button"
               onClick={() => setMobileCartOpen(false)}
               aria-label="Close order panel"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#595753] hover:bg-[#F1F0EC]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] hover:bg-[#EFF1F5]"
             >
               <X className="h-4 w-4" />
             </button>
-          </div>
-        )}
+          )}
+        </div>
 
-        {/* Small segmented order type buttons */}
-        <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#F1F0EC] p-1">
+        {/* Blink-style segmented order type pills */}
+        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#EFF1F5] p-1">
           {([
             { value: "dine_in", label: "Dine-in" },
             { value: "takeaway", label: "Takeaway" },
@@ -430,16 +540,29 @@ function CreateOrderContent() {
               key={value}
               type="button"
               onClick={() => setOrderType(value)}
-              className={`h-8 rounded-md text-[12px] font-medium transition-colors ${
+              className={`h-8 rounded-lg text-[12px] font-semibold transition-all ${
                 orderType === value
-                  ? "bg-white text-[#181817] shadow-xs"
-                  : "text-[#595753] hover:text-[#181817]"
+                  ? "bg-[#C9331A] text-white shadow-sm"
+                  : "text-[#52525B] hover:text-[#18181B]"
               }`}
             >
               {label}
             </button>
           ))}
         </div>
+
+        {/* Blink-style Order Source selector */}
+        <select
+          value={orderSource}
+          onChange={(e) => setOrderSource(e.target.value as OrderSource)}
+          aria-label="Order source"
+          className="h-8 w-full rounded-lg border border-black/[0.08] bg-[#F5F6F9] px-2.5 text-[12px] font-medium text-[#52525B] outline-none focus:border-[#C9331A]"
+        >
+          <option value="walk_in">Source: Walk-in / Counter</option>
+          <option value="phone">Source: Phone call</option>
+          <option value="whatsapp">Source: WhatsApp</option>
+          <option value="foodpanda">Source: Foodpanda</option>
+        </select>
 
         {/* Required fields for selected order type */}
         {orderType === "dine_in" && (
@@ -469,7 +592,7 @@ function CreateOrderContent() {
               />
               <input
                 value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
+                onChange={(e) => handlePhoneAutofill(e.target.value)}
                 placeholder="Phone *"
                 className="h-9 rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-[#C9331A]"
               />
@@ -510,25 +633,25 @@ function CreateOrderContent() {
                       {formatPKR(line.variant ? line.variant.price : line.menuItem.base_price)}
                     </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => updateQty(line.key, -1)}
                       aria-label="Decrease quantity"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.1] bg-white text-[#181817] hover:bg-[#F7F7F5]"
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white text-[#52525B] hover:bg-[#EFF1F5]"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
-                    <span className="w-6 text-center text-[13px] font-semibold tabular-nums">
+                    <span className="w-5 text-center text-[13px] font-semibold tabular-nums text-[#18181B]">
                       {line.quantity}
                     </span>
                     <button
                       type="button"
                       onClick={() => updateQty(line.key, 1)}
                       aria-label="Increase quantity"
-                      className="flex h-7 w-7 items-center justify-center rounded-md border border-black/[0.1] bg-white text-[#181817] hover:bg-[#F7F7F5]"
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C9331A] text-white hover:bg-[#AE2912]"
                     >
-                      <Plus className="h-3 w-3" />
+                      <Plus className="h-3 w-3" strokeWidth={2.2} />
                     </button>
                     <button
                       type="button"
@@ -536,7 +659,7 @@ function CreateOrderContent() {
                         setCart((prev) => prev.filter((c) => c.key !== line.key))
                       }
                       aria-label="Remove item"
-                      className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-md text-[#84817B] hover:bg-rose-50 hover:text-rose-600"
+                      className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -623,54 +746,64 @@ function CreateOrderContent() {
         </div>
       </div>
 
-      {/* Bottom fixed area: payment method, totals, Send to kitchen */}
-      <div className="shrink-0 space-y-2.5 border-t border-black/[0.08] bg-white p-3.5">
-        <div className="space-y-1.5">
-          <select
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-            aria-label="Payment method"
-            className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-[13px] outline-none focus:border-[#C9331A]"
-          >
-            <option value="cash">Cash</option>
-            <option value="easypaisa">Easypaisa</option>
-            <option value="jazzcash">JazzCash</option>
-            <option value="bank_transfer">Bank transfer</option>
-            <option value="mixed">Mixed payment</option>
-          </select>
+      {/* Bottom fixed area: BlinkPOS payment pills + dashed receipt totals + pill Create Order */}
+      <div className="shrink-0 space-y-3 border-t border-black/[0.06] bg-white p-4">
+        <div className="space-y-2">
+          <div className="grid grid-cols-5 gap-1 rounded-xl bg-[#EFF1F5] p-1">
+            {([
+              { id: "cash", label: "Cash" },
+              { id: "card", label: "Card" },
+              { id: "easypaisa", label: "Easy" },
+              { id: "jazzcash", label: "Jazz" },
+              { id: "bank_transfer", label: "Bank" },
+            ] as const).map((pm) => (
+              <button
+                key={pm.id}
+                type="button"
+                onClick={() => setPaymentMethod(pm.id)}
+                className={`h-8 rounded-lg text-[11px] font-semibold transition-all ${
+                  paymentMethod === pm.id
+                    ? "bg-[#18181B] text-white shadow-xs"
+                    : "text-[#52525B] hover:text-[#18181B]"
+                }`}
+              >
+                {pm.label}
+              </button>
+            ))}
+          </div>
 
           {isDigitalPayment && (
             <input
               value={txRef}
               onChange={(e) => setTxRef(e.target.value)}
               placeholder="Payment reference (manager checks later)"
-              className="h-9 w-full rounded-lg border border-amber-300 bg-amber-50/40 px-2.5 text-[12px] outline-none focus:border-[#C9331A]"
+              className="h-9 w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3 text-[12px] outline-none focus:border-[#C9331A]"
             />
           )}
         </div>
 
-        {/* Totals */}
-        <div className="space-y-1 text-[12px]">
-          <div className="flex justify-between text-[#595753]">
+        {/* Receipt-style dashed totals card */}
+        <div className="space-y-1.5 rounded-xl border border-dashed border-black/[0.14] bg-[#F8F9FB] p-3 text-[12px]">
+          <div className="flex justify-between text-[#52525B]">
             <span>Subtotal</span>
-            <span className="tabular-nums">{formatPKR(totals.subtotal)}</span>
+            <span className="tabular-nums font-medium text-[#18181B]">{formatPKR(totals.subtotal)}</span>
           </div>
           {totals.discountAmount > 0 && (
             <div className="flex justify-between text-emerald-700">
               <span>Discount</span>
-              <span className="tabular-nums">-{formatPKR(totals.discountAmount)}</span>
+              <span className="tabular-nums font-medium">-{formatPKR(totals.discountAmount)}</span>
             </div>
           )}
-          <div className="flex justify-between text-[#595753]">
+          <div className="flex justify-between text-[#52525B]">
             <span>
               {settings?.tax_label || "GST"} ({taxRate}%)
             </span>
-            <span className="tabular-nums">{formatPKR(totals.taxAmount)}</span>
+            <span className="tabular-nums font-medium text-[#18181B]">{formatPKR(totals.taxAmount)}</span>
           </div>
           {deliveryFee > 0 && (
-            <div className="flex justify-between text-[#595753]">
-              <span>Delivery fee</span>
-              <span className="tabular-nums">{formatPKR(deliveryFee)}</span>
+            <div className="flex justify-between text-[#52525B]">
+              <span>Delivery charges</span>
+              <span className="tabular-nums font-medium text-[#18181B]">{formatPKR(deliveryFee)}</span>
             </div>
           )}
           {specialInstructions.trim() && (
@@ -678,8 +811,8 @@ function CreateOrderContent() {
               Note: {specialInstructions.trim()}
             </div>
           )}
-          <div className="flex justify-between border-t border-black/[0.08] pt-1.5 text-[15px] font-semibold text-[#181817]">
-            <span>Total</span>
+          <div className="flex justify-between border-t border-dashed border-black/[0.14] pt-2 text-[15px] font-bold text-[#18181B]">
+            <span>Grand Total</span>
             <span className="tabular-nums">{formatPKR(totals.totalAmount)}</span>
           </div>
         </div>
@@ -688,10 +821,10 @@ function CreateOrderContent() {
           <button
             type="submit"
             disabled={submitting || Boolean(disabledReason)}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#C9331A] text-[14px] font-semibold text-white transition-colors hover:bg-[#AE2912] disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#C9331A] text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-[#AE2912] disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            Send to kitchen
+            Create Order
           </button>
           {disabledReason && !submitting && (
             <p className="mt-1 text-center text-[12px] text-[#84817B]">
@@ -727,77 +860,229 @@ function CreateOrderContent() {
       ) : (
         <form onSubmit={handleSubmitOrder} className="pb-20 lg:pb-0">
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-            {/* Left: Menu search + chips + compact tiles */}
+            {/* Left: Blink-style mode toggle + search + chips + categorized tiles */}
             <div className="min-w-0 space-y-3">
-              <input
-                value={menuSearch}
-                onChange={(e) => setMenuSearch(e.target.value)}
-                placeholder="Search menu items"
-                className="h-10 w-full rounded-lg border border-black/[0.08] bg-white px-3.5 text-[14px] text-[#181817] outline-none placeholder:text-[#84817B] focus:border-[#C9331A]"
-              />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="bb-pos-shadow inline-flex rounded-xl bg-white p-1">
+                  {([
+                    { key: "all", label: "All Menu" },
+                    { key: "items", label: `Items (${menuItems.length})` },
+                    { key: "deals", label: `Deals (${deals.length})` },
+                  ] as const).map((m) => (
+                    <button
+                      key={m.key}
+                      type="button"
+                      onClick={() => setCatalogMode(m.key)}
+                      className={`h-8 rounded-lg px-3 text-[12px] font-semibold transition-all ${
+                        catalogMode === m.key
+                          ? "bg-[#C9331A] text-white shadow-xs"
+                          : "text-[#52525B] hover:text-[#18181B]"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  value={menuSearch}
+                  onChange={(e) => setMenuSearch(e.target.value)}
+                  placeholder="Search menu items or deals"
+                  className="bb-pos-shadow h-10 min-w-[200px] flex-1 rounded-xl border border-black/[0.06] bg-white px-4 text-[14px] text-[#18181B] outline-none placeholder:text-[#71717A] focus:border-[#C9331A]"
+                />
+              </div>
 
-              {/* Category chips directly on canvas (no white box) */}
+              {/* Deals section when in All or Deals mode */}
+              {(catalogMode === "deals" || catalogMode === "all") && deals.length > 0 && (
+                <section className="space-y-2.5 pt-1">
+                  <div className="flex items-center gap-2 border-b border-black/[0.08] pb-1.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#C9331A]" />
+                    <h2 className="text-[15px] font-semibold text-[#181817]">Deals &amp; Combos</h2>
+                    <span className="text-[12px] text-[#84817B]">{deals.length}</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
+                    {deals
+                      .filter(
+                        (d) =>
+                          !menuSearch.trim() ||
+                          d.name.toLowerCase().includes(menuSearch.toLowerCase())
+                      )
+                      .map((deal) => (
+                        <button
+                          key={deal.id}
+                          type="button"
+                          onClick={() => addDealToCart(deal)}
+                          className="flex flex-col justify-between rounded-xl border border-[#C9331A]/25 bg-[#FDF2F0]/45 p-3.5 text-left transition-colors hover:border-[#C9331A]/60 hover:bg-[#FDF2F0]/80"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="text-[14px] font-semibold text-[#181817]">
+                                {deal.name}
+                              </span>
+                              <span className="shrink-0 rounded-full bg-[#C9331A] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                                Deal
+                              </span>
+                            </div>
+                            {deal.description && (
+                              <p className="mt-1 line-clamp-2 text-[12px] text-[#595753]">
+                                {deal.description}
+                              </p>
+                            )}
+                          </div>
+                          <div className="mt-2.5 flex items-baseline gap-2">
+                            <span className="text-[14px] font-bold tabular-nums text-[#C9331A]">
+                              {formatPKR(deal.deal_price)}
+                            </span>
+                            {Number(deal.original_price) > Number(deal.deal_price) && (
+                              <span className="text-[12px] tabular-nums text-[#84817B] line-through">
+                                {formatPKR(deal.original_price)}
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                  </div>
+                </section>
+              )}
+
+              {catalogMode === "deals" && deals.length === 0 && (
+                <p className="py-12 text-center text-[13px] text-[#84817B]">
+                  No deals created yet. Add deals from Menu → Deals tab.
+                </p>
+              )}
+
+              {catalogMode !== "deals" && (
+                <>
+
+              {/* Category chips — BlinkPOS white pills with crimson active state */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setSelectedCategory("all")}
-                  className={`h-8 rounded-lg px-3 text-[13px] font-medium transition-colors ${
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all ${
                     selectedCategory === "all"
-                      ? "bg-[#181817] text-white"
-                      : "text-[#595753] hover:bg-[#ECEBE7]"
+                      ? "bg-[#C9331A] text-white shadow-xs"
+                      : "bb-pos-shadow bg-white text-[#52525B] hover:bg-[#FDF2F0] hover:text-[#C9331A]"
                   }`}
                 >
-                  All
-                </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={`h-8 rounded-lg px-3 text-[13px] font-medium transition-colors ${
-                      selectedCategory === cat.id
-                        ? "bg-[#181817] text-white"
-                        : "text-[#595753] hover:bg-[#ECEBE7]"
+                  <span>All Items</span>
+                  <span
+                    className={`tabular-nums text-[11px] ${
+                      selectedCategory === "all" ? "text-white/80" : "text-[#71717A]"
                     }`}
                   >
-                    {cat.name}
-                  </button>
-                ))}
+                    {menuItems.length}
+                  </span>
+                </button>
+                {categories.map((cat) => {
+                  const count = menuItems.filter((i) => i.category_id === cat.id).length;
+                  if (count === 0) return null;
+                  const active = selectedCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(active ? "all" : cat.id)}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-all ${
+                        active
+                          ? "bg-[#C9331A] font-semibold text-white shadow-xs"
+                          : "bb-pos-shadow bg-white text-[#52525B] hover:bg-[#FDF2F0] hover:text-[#C9331A]"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          active ? "bg-white/85" : getCatDot(cat.slug, cat.name)
+                        }`}
+                      />
+                      <span>{cat.name}</span>
+                      <span
+                        className={`tabular-nums text-[11px] ${
+                          active ? "text-white/80" : "text-[#71717A]"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Compact tiles: 2 cols phone, 3 tablet, 4 desktop — name & price only */}
-              {visibleItems.length === 0 ? (
+              {/* Categorized menu sections */}
+              {groupedSections.length === 0 ? (
                 <p className="py-12 text-center text-[13px] text-[#84817B]">
                   No matching items. Try clearing your search.
                 </p>
               ) : (
-                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
-                  {visibleItems.map((item) => {
-                    const variants = item.menu_variants?.filter((v) => v.is_available) || [];
-                    const displayPrice =
-                      variants.length > 0
-                        ? `From ${formatPKR(
-                            Math.min(...variants.map((v) => Number(v.price)))
-                          )}`
-                        : formatPKR(item.base_price);
+                <div className="space-y-6 pt-1">
+                  {groupedSections.map(({ category, items: secItems }) => (
+                    <section key={category.id} className="space-y-2.5">
+                      <div className="flex items-center justify-between border-b border-black/[0.08] pb-1.5">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`h-2.5 w-2.5 rounded-full ${getCatDot(
+                              category.slug,
+                              category.name
+                            )}`}
+                          />
+                          <h2 className="text-[15px] font-semibold text-[#181817]">
+                            {category.name}
+                          </h2>
+                          <span className="text-[12px] text-[#84817B]">
+                            {secItems.length}
+                          </span>
+                        </div>
+                      </div>
 
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => handleTileClick(item)}
-                        className="flex min-h-[84px] flex-col justify-between rounded-xl border border-black/[0.08] bg-white p-3.5 text-left transition-colors hover:border-[#C9331A]/40 hover:bg-[#FDF2F0]/30 active:scale-[0.99]"
-                      >
-                        <span className="line-clamp-2 text-[14px] font-medium leading-snug text-[#181817]">
-                          {item.name}
-                        </span>
-                        <span className="mt-2 text-[13px] font-semibold tabular-nums text-[#595753]">
-                          {displayPrice}
-                        </span>
-                      </button>
-                    );
-                  })}
+                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-4">
+                        {secItems.map((item) => {
+                          const variants = item.menu_variants?.filter((v) => v.is_available) || [];
+                          const displayPrice =
+                            variants.length > 0
+                              ? `From ${formatPKR(
+                                  Math.min(...variants.map((v) => Number(v.price)))
+                                )}`
+                              : formatPKR(item.base_price);
+                          const inCartQty = getCartQtyForItem(item.id);
+
+                          return (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleTileClick(item)}
+                              className={`relative flex min-h-[148px] flex-col items-center justify-between rounded-2xl border p-3.5 text-center transition-all active:scale-[0.98] ${
+                                inCartQty > 0
+                                  ? "border-[#C9331A]/60 bg-[#FDF2F0]/45 shadow-xs"
+                                  : "border-black/[0.08] bg-white hover:border-[#C9331A]/40 hover:shadow-xs"
+                              }`}
+                            >
+                              {inCartQty > 0 && (
+                                <span className="absolute right-2.5 top-2.5 z-10 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#C9331A] px-1.5 text-[11px] font-semibold tabular-nums text-white shadow-xs">
+                                  {inCartQty}
+                                </span>
+                              )}
+                              <div className="mb-2 flex h-[76px] w-full items-center justify-center">
+                                <ItemThumbnail
+                                  name={item.name}
+                                  category={category.name}
+                                  imageUrl={item.image_url}
+                                  size="lg"
+                                  className="!h-[72px] !w-[72px] !rounded-xl !border-0 !text-[34px]"
+                                />
+                              </div>
+                              <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#181817]">
+                                {item.name}
+                              </span>
+                              <span className="mt-1 text-[13px] font-semibold tabular-nums text-[#C9331A]">
+                                {displayPrice}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  ))}
                 </div>
+              )}
+                </>
               )}
             </div>
 
@@ -843,23 +1128,44 @@ function CreateOrderContent() {
         onClose={() => setVariantItem(null)}
       >
         {variantItem && (
-          <div className="space-y-2">
-            {(variantItem.menu_variants?.filter((v) => v.is_available) || []).map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                onClick={() => {
-                  addToCart(variantItem, v);
-                  setVariantItem(null);
-                }}
-                className="flex h-12 w-full items-center justify-between rounded-xl border border-black/[0.1] bg-white px-4 text-[14px] transition-colors hover:border-[#C9331A] hover:bg-[#FDF2F0]"
-              >
-                <span className="font-medium text-[#181817]">{v.name}</span>
-                <span className="font-semibold tabular-nums text-[#C9331A]">
-                  {formatPKR(v.price)}
-                </span>
-              </button>
-            ))}
+          <div className="space-y-3">
+            <div className="flex items-center gap-3 rounded-xl bg-[#F7F7F5] p-3">
+              <ItemThumbnail
+                name={variantItem.name}
+                category={variantItem.menu_categories?.name}
+                imageUrl={variantItem.image_url}
+                size="lg"
+                className="!h-14 !w-14 !rounded-xl"
+              />
+              <div>
+                <div className="text-[14px] font-semibold text-[#181817]">
+                  {variantItem.name}
+                </div>
+                <div className="text-[12px] text-[#84817B]">
+                  Choose a size to add to order
+                </div>
+              </div>
+            </div>
+            <div className="space-y-2">
+              {[...(variantItem.menu_variants?.filter((v) => v.is_available) || [])]
+                .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0))
+                .map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    addToCart(variantItem, v);
+                    setVariantItem(null);
+                  }}
+                  className="flex h-12 w-full items-center justify-between rounded-xl border border-black/[0.1] bg-white px-4 text-[14px] transition-colors hover:border-[#C9331A] hover:bg-[#FDF2F0]"
+                >
+                  <span className="font-medium text-[#181817]">{v.name}</span>
+                  <span className="font-semibold tabular-nums text-[#C9331A]">
+                    {formatPKR(v.price)}
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </Modal>
