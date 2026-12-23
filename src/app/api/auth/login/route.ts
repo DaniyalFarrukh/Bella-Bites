@@ -13,10 +13,21 @@ const loginSchema = z.object({
 // Lightweight per-IP/email sliding-window rate limiter (10 attempts per 5 minutes)
 const RATE_LIMIT_WINDOW_MS = 5 * 60 * 1000;
 const RATE_LIMIT_MAX_ATTEMPTS = 10;
+const RATE_LIMIT_MAX_KEYS = 2000;
 const attemptLog = new Map<string, number[]>();
 
 function isRateLimited(key: string): boolean {
   const now = Date.now();
+  if (attemptLog.size > RATE_LIMIT_MAX_KEYS) {
+    for (const [k, timestamps] of attemptLog.entries()) {
+      const active = timestamps.filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+      if (active.length === 0) {
+        attemptLog.delete(k);
+      } else {
+        attemptLog.set(k, active);
+      }
+    }
+  }
   const recent = (attemptLog.get(key) || []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
   if (recent.length >= RATE_LIMIT_MAX_ATTEMPTS) {
     attemptLog.set(key, recent);

@@ -315,7 +315,7 @@ export function AppShell({
 
       {/* Blink-style staff profile + shift badge card */}
       {!collapsed && (
-        <div className="mx-3 mb-3 flex items-center gap-2.5 rounded-xl bg-white/10 p-2.5 ring-1 ring-white/10 backdrop-blur-sm">
+        <div className="mx-3 mb-3 flex items-center gap-2.5 rounded-xl bg-white/10 p-2.5 ring-1 ring-white/10">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-0.5 shadow-sm">
             <img
               src="/bella-bite-logo.png"
@@ -392,7 +392,7 @@ export function AppShell({
           visibleSections.map((section, idx) => (
             <div key={section.label} className={idx === 0 ? "mt-3" : collapsed ? "mt-3" : "mt-5"}>
               {!collapsed && (
-                <div className="mb-1.5 px-2.5 text-[10px] font-semibold uppercase tracking-wider text-white/50">
+                <div className="mb-2 mt-5 px-2.5 text-[11px] font-medium text-white/55 first:mt-1">
                   {section.label}
                 </div>
               )}

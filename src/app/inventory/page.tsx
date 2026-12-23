@@ -753,7 +753,7 @@ export default function InventoryPage() {
                           setLightboxIng({ ing: selectedIngredient, src: resolved })
                         }
                         title="Open & rotate photo"
-                        className="shrink-0 rounded-xl transition-transform hover:scale-105"
+                        className="shrink-0 rounded-xl transition-[box-shadow,opacity] duration-150 hover:opacity-90 hover:ring-2 hover:ring-[#C9331A]/30"
                       >
                         <ItemThumbnail
                           name={selectedIngredient.name}

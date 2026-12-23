@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
     const newUserId = created.user.id;
 
     // Ensure profile row exists and has exact phone/role/active state
-    await adminClient.from("profiles").upsert(
+    const { error: profileErr } = await adminClient.from("profiles").upsert(
       {
         id: newUserId,
         full_name,
@@ -113,6 +113,14 @@ export async function POST(request: NextRequest) {
       },
       { onConflict: "id" }
     );
+
+    if (profileErr) {
+      await adminClient.auth.admin.deleteUser(newUserId).catch(() => undefined);
+      return NextResponse.json(
+        { error: `Could not create staff profile: ${profileErr.message}` },
+        { status: 500 }
+      );
+    }
 
     // 4. If role is rider, automatically create & link public.riders row
     let riderRow = null;
@@ -130,8 +138,9 @@ export async function POST(request: NextRequest) {
         .select("*")
         .single();
       if (rErr) {
+        await adminClient.auth.admin.deleteUser(newUserId).catch(() => undefined);
         return NextResponse.json(
-          { error: `Login created, but rider profile failed: ${rErr.message}` },
+          { error: `Could not create rider profile: ${rErr.message}` },
           { status: 500 }
         );
       }

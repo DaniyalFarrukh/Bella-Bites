@@ -260,7 +260,7 @@ function pickVisual(name: string, category?: string | null): VisualSpec {
   if (n.includes("til")) return { symbol: "🌰", bg: "bg-amber-50", border: "border-amber-200" };
   if (n.includes("zeera")) return { symbol: "🌾", bg: "bg-stone-50", border: "border-stone-300" };
   if (n.includes("tikka") || n.includes("tandoori")) return { symbol: "🔥", bg: "bg-orange-50", border: "border-orange-300/80" };
-  if (n.includes("masala") || n.includes("powder")) return { symbol: "✨", bg: "bg-amber-50", border: "border-amber-200" };
+  if (n.includes("masala") || n.includes("powder")) return { symbol: "🫙", bg: "bg-amber-50", border: "border-amber-200" };
 
   // --- OTHER ---
   if (n === "f1" || n === "f2") return { symbol: "🏷️", bg: "bg-slate-50", border: "border-slate-200", tag: n.toUpperCase(), tagBg: "bg-slate-700" };

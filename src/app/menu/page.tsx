@@ -725,7 +725,7 @@ export default function MenuPage() {
                                     type="button"
                                     onClick={() => setLightboxItem({ item, src: resolvedSrc })}
                                     title="Open & rotate photo"
-                                    className="shrink-0 rounded-xl transition-transform hover:scale-105 focus:outline-none focus:ring-2 focus:ring-[#C9331A]/40"
+                                    className="shrink-0 rounded-xl transition-[box-shadow,opacity] duration-150 hover:opacity-90 hover:ring-2 hover:ring-[#C9331A]/30 focus:outline-none focus:ring-2 focus:ring-[#C9331A]/40"
                                   >
                                     <ItemThumbnail
                                       name={item.name}

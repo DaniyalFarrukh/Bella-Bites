@@ -540,7 +540,7 @@ function CreateOrderContent() {
               key={value}
               type="button"
               onClick={() => setOrderType(value)}
-              className={`h-8 rounded-lg text-[12px] font-semibold transition-all ${
+              className={`h-8 rounded-lg text-[12px] font-medium transition-colors ${
                 orderType === value
                   ? "bg-[#C9331A] text-white shadow-sm"
                   : "text-[#52525B] hover:text-[#18181B]"
@@ -761,7 +761,7 @@ function CreateOrderContent() {
                 key={pm.id}
                 type="button"
                 onClick={() => setPaymentMethod(pm.id)}
-                className={`h-8 rounded-lg text-[11px] font-semibold transition-all ${
+                className={`h-8 rounded-lg text-[11px] font-medium transition-colors ${
                   paymentMethod === pm.id
                     ? "bg-[#18181B] text-white shadow-xs"
                     : "text-[#52525B] hover:text-[#18181B]"
@@ -873,7 +873,7 @@ function CreateOrderContent() {
                       key={m.key}
                       type="button"
                       onClick={() => setCatalogMode(m.key)}
-                      className={`h-8 rounded-lg px-3 text-[12px] font-semibold transition-all ${
+                      className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
                         catalogMode === m.key
                           ? "bg-[#C9331A] text-white shadow-xs"
                           : "text-[#52525B] hover:text-[#18181B]"
@@ -958,7 +958,7 @@ function CreateOrderContent() {
                 <button
                   type="button"
                   onClick={() => setSelectedCategory("all")}
-                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all ${
+                  className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-colors ${
                     selectedCategory === "all"
                       ? "bg-[#C9331A] text-white shadow-xs"
                       : "bb-pos-shadow bg-white text-[#52525B] hover:bg-[#FDF2F0] hover:text-[#C9331A]"
@@ -982,7 +982,7 @@ function CreateOrderContent() {
                       key={cat.id}
                       type="button"
                       onClick={() => setSelectedCategory(active ? "all" : cat.id)}
-                      className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-all ${
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-colors ${
                         active
                           ? "bg-[#C9331A] font-semibold text-white shadow-xs"
                           : "bb-pos-shadow bg-white text-[#52525B] hover:bg-[#FDF2F0] hover:text-[#C9331A]"
@@ -1048,7 +1048,7 @@ function CreateOrderContent() {
                               key={item.id}
                               type="button"
                               onClick={() => handleTileClick(item)}
-                              className={`relative flex min-h-[148px] flex-col items-center justify-between rounded-2xl border p-3.5 text-center transition-all active:scale-[0.98] ${
+                              className={`relative flex min-h-[148px] flex-col items-center justify-between rounded-2xl border p-3.5 text-center transition-[transform,border-color,background-color] duration-150 active:scale-[0.98] ${
                                 inCartQty > 0
                                   ? "border-[#C9331A]/60 bg-[#FDF2F0]/45 shadow-xs"
                                   : "border-black/[0.08] bg-white hover:border-[#C9331A]/40 hover:shadow-xs"
