@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type {
   Addon,
+  Deal,
   MenuCategory,
   MenuItem,
   OrderType,
@@ -37,6 +38,7 @@ export interface OfflineOrderPayload {
   orderNumber: string;
   invoiceNumber: string;
   orderType: OrderType;
+  orderSource?: "walk_in" | "phone" | "whatsapp" | "foodpanda";
   paymentMethod: PaymentMethod;
   isDigitalPayment: boolean;
   txRef: string | null;
@@ -69,6 +71,7 @@ export interface OfflineQueueEntry {
 export interface OfflineCatalogCache {
   categories: MenuCategory[];
   menuItems: MenuItem[];
+  deals?: Deal[];
   addons: Addon[];
   tables: RestaurantTable[];
   settings: RestaurantSettings | null;
@@ -267,6 +270,7 @@ async function runSyncLoop(): Promise<{
         p_items: rpcItems,
         p_client_order_id: clientOrderId,
         p_confirmed_at: p.confirmedAt,
+        p_order_source: p.orderSource ?? "walk_in",
       });
       if (rpcErr) throw rpcErr;
 

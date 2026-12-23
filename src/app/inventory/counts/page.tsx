@@ -60,15 +60,16 @@ export default function PhysicalStockCountsPage() {
     const raw = physicalMap[ing.id];
     if (raw === undefined || raw === "") return;
     const physicalQty = Number(raw);
+    if (!Number.isFinite(physicalQty) || physicalQty < 0) {
+      setConfirmIng(null);
+      setError(`Physical quantity for ${ing.name} must be 0 or greater.`);
+      return;
+    }
     const reason = (reasonMap[ing.id] || "").trim();
     setBusyId(ing.id);
     try {
       setError(null);
       setNotice(null);
-      const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
       const diff = physicalQty - Number(ing.current_quantity);
       if (diff === 0) {
         setConfirmIng(null);
@@ -76,31 +77,16 @@ export default function PhysicalStockCountsPage() {
         return;
       }
 
-      const countNumber = `CNT-${Date.now().toString().slice(-6)}`;
-      const { data: countRow, error: cErr } = await supabase
-        .from("stock_counts")
-        .insert({
-          count_number: countNumber,
-          status: "draft",
-          notes: reason,
-          counted_by: user?.id || null,
-        })
-        .select("*")
-        .single();
-      if (cErr) throw cErr;
-
-      const { error: itemErr } = await supabase.from("stock_count_items").insert({
-        stock_count_id: countRow.id,
-        ingredient_id: ing.id,
-        system_quantity: ing.current_quantity,
-        physical_quantity: physicalQty,
-        discrepancy: diff,
-        reason,
-      });
-      if (itemErr) throw itemErr;
-
-      const { error: rpcErr } = await supabase.rpc("approve_stock_count", {
-        p_stock_count_id: countRow.id,
+      const supabase = createClient();
+      const { error: rpcErr } = await supabase.rpc("bulk_stock_count_atomic", {
+        p_entries: [
+          {
+            ingredient_id: ing.id,
+            physical_quantity: physicalQty,
+            reason,
+          },
+        ],
+        p_notes: reason,
       });
       if (rpcErr) throw rpcErr;
 

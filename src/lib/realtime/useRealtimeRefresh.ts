@@ -19,9 +19,15 @@ export function useRealtimeRefresh(
   onRefresh: () => void,
   options?: { fallbackIntervalMs?: number; enabled?: boolean; debounceMs?: number }
 ): RealtimeState {
-  const [state, setState] = useState<RealtimeState>("connecting");
+  const { isConfigured } = getSupabaseEnv();
+  const [state, setState] = useState<RealtimeState>(
+    isConfigured ? "connecting" : "offline"
+  );
   const onRefreshRef = useRef(onRefresh);
-  onRefreshRef.current = onRefresh;
+
+  useEffect(() => {
+    onRefreshRef.current = onRefresh;
+  }, [onRefresh]);
 
   const tableKey = tables.join(",");
   const enabled = options?.enabled ?? true;
@@ -29,12 +35,7 @@ export function useRealtimeRefresh(
   const debounceMs = options?.debounceMs ?? 120;
 
   useEffect(() => {
-    if (!enabled) return;
-    const { isConfigured } = getSupabaseEnv();
-    if (!isConfigured) {
-      setState("offline");
-      return;
-    }
+    if (!enabled || !isConfigured) return;
 
     let debounceTimer: number | null = null;
     const scheduleRefresh = () => {

@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronDown, ChevronUp, Loader2, Minus, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Loader2, Minus, Plus, Printer, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
@@ -15,7 +15,9 @@ import {
   isNetworkError,
   readCatalogCache,
   saveCatalogCache,
+  type OfflineOrderPayload,
 } from "@/lib/offline/syncQueue";
+import { printOfflineKot } from "@/lib/offline/printKot";
 import type {
   Addon,
   Deal,
@@ -51,6 +53,10 @@ function CreateOrderContent() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [lastOfflineOrder, setLastOfflineOrder] = useState<{
+    payload: OfflineOrderPayload;
+    tableLabel: string | null;
+  } | null>(null);
   const [usingOfflineCache, setUsingOfflineCache] = useState(false);
 
   const [categories, setCategories] = useState<MenuCategory[]>([]);
@@ -111,13 +117,14 @@ function CreateOrderContent() {
 
       const nextCategories = (catRes.data || []) as MenuCategory[];
       const nextItems = (itemRes.data || []) as MenuItem[];
+      const nextDeals = (dealRes.data || []) as Deal[];
       const nextAddons = (addonRes.data || []) as Addon[];
       const nextTables = (tableRes.data || []) as RestaurantTable[];
       const nextSettings = (settingsRes.data as RestaurantSettings) || null;
 
       setCategories(nextCategories);
       setMenuItems(nextItems);
-      setDeals((dealRes.data || []) as Deal[]);
+      setDeals(nextDeals);
       setAddons(nextAddons);
       setTables(nextTables);
       if (nextSettings) setSettings(nextSettings);
@@ -127,6 +134,7 @@ function CreateOrderContent() {
       saveCatalogCache({
         categories: nextCategories,
         menuItems: nextItems,
+        deals: nextDeals,
         addons: nextAddons,
         tables: nextTables,
         settings: nextSettings,
@@ -136,6 +144,7 @@ function CreateOrderContent() {
       if (cached && isNetworkError(e)) {
         setCategories(cached.categories);
         setMenuItems(cached.menuItems);
+        setDeals(cached.deals || []);
         setAddons(cached.addons);
         setTables(cached.tables);
         if (cached.settings) setSettings(cached.settings);
@@ -154,7 +163,10 @@ function CreateOrderContent() {
   }, [loadData]);
 
   const taxRate = Number(settings?.tax_rate_percent ?? 16);
-  const deliveryFee = orderType === "delivery" ? Number(settings?.default_delivery_fee ?? 150) : 0;
+  const deliveryFee =
+    orderType === "delivery" && cart.length > 0
+      ? Number(settings?.default_delivery_fee ?? 150)
+      : 0;
 
   const totals = useMemo(
     () =>
@@ -240,11 +252,9 @@ function CreateOrderContent() {
   const addDealToCart = (deal: Deal) => {
     const dealItems = deal.deal_items || [];
     if (dealItems.length === 0) return;
-    const totalOrig = dealItems.reduce((sum, di) => {
-      const unitP = Number(di.menu_variants?.price ?? di.menu_items?.base_price ?? 0);
-      return sum + unitP * Number(di.quantity || 1);
-    }, 0);
-    const ratio = totalOrig > 0 ? Number(deal.deal_price) / totalOrig : 1;
+
+    const linesToAdd: CartLine[] = [];
+    let totalOrig = 0;
 
     dealItems.forEach((di) => {
       const menuItem = menuItems.find((m) => m.id === di.menu_item_id);
@@ -252,24 +262,30 @@ function CreateOrderContent() {
       const variant = di.variant_id
         ? menuItem.menu_variants?.find((v) => v.id === di.variant_id) || null
         : null;
+      const qty = Number(di.quantity || 1);
       const origUnit = Number(variant?.price ?? menuItem.base_price);
-      const discountedUnit = Math.round(origUnit * ratio * 100) / 100;
-      const patchedItem: MenuItem = { ...menuItem, base_price: discountedUnit };
-      const patchedVariant: MenuVariant | null = variant
-        ? { ...variant, price: discountedUnit }
-        : null;
-      setCart((prev) => [
-        ...prev,
-        {
-          key: `deal:${deal.id}:${di.id}:${Date.now()}:${Math.random().toString(36).slice(2, 5)}`,
-          menuItem: patchedItem,
-          variant: patchedVariant,
-          quantity: Number(di.quantity || 1),
-          addons: [],
-          specialInstructions: `Deal: ${deal.name}`,
-        },
-      ]);
+      totalOrig += origUnit * qty;
+
+      linesToAdd.push({
+        key: `deal:${deal.id}:${di.id}:${Date.now()}:${Math.random().toString(36).slice(2, 5)}`,
+        menuItem,
+        variant,
+        quantity: qty,
+        addons: [],
+        specialInstructions: `Deal: ${deal.name}`,
+      });
     });
+
+    if (linesToAdd.length === 0) return;
+
+    setCart((prev) => [...prev, ...linesToAdd]);
+
+    // Apply deal savings via discountAmount so client totals match server-side create_order_atomic
+    const dealSavings = Math.max(0, Math.round((totalOrig - Number(deal.deal_price)) * 100) / 100);
+    if (dealSavings > 0) {
+      setDiscountAmount((prev) => String(Math.round((Number(prev || 0) + dealSavings) * 100) / 100));
+    }
+
     setNotice(`Added deal "${deal.name}" (${formatPKR(deal.deal_price)}) to order.`);
   };
 
@@ -352,6 +368,7 @@ function CreateOrderContent() {
       orderNumber,
       invoiceNumber,
       orderType,
+      orderSource,
       paymentMethod,
       isDigitalPayment,
       txRef: txRef.trim() || null,
@@ -394,7 +411,15 @@ function CreateOrderContent() {
     });
 
     const saveLocallyAndReset = () => {
-      enqueueOfflineOrder(buildOfflinePayload());
+      const offlinePayload = buildOfflinePayload();
+      const selectedTable =
+        orderType === "dine_in" && tableId
+          ? tables.find((t) => t.id === tableId)
+          : null;
+      const tableLabel = selectedTable ? `Table ${selectedTable.table_number}` : null;
+
+      enqueueOfflineOrder(offlinePayload);
+      setLastOfflineOrder({ payload: offlinePayload, tableLabel });
       setCart([]);
       setCustomerName("");
       setCustomerPhone("");
@@ -409,6 +434,9 @@ function CreateOrderContent() {
         `No internet — saved #${orderNumber} on this device (${formatPKR(totals.totalAmount)}). It will sync automatically when online.`
       );
       setSubmitting(false);
+
+      // Immediately open the thermal-friendly KOT print dialog so kitchen can start cooking
+      printOfflineKot(offlinePayload, { tableLabel });
     };
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -845,8 +873,21 @@ function CreateOrderContent() {
         </div>
       )}
       {notice && (
-        <div className="mb-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
-          {notice}
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
+          <span>{notice}</span>
+          {lastOfflineOrder && (
+            <button
+              type="button"
+              onClick={() =>
+                printOfflineKot(lastOfflineOrder.payload, {
+                  tableLabel: lastOfflineOrder.tableLabel,
+                })
+              }
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 text-[12px] font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              <Printer className="h-3.5 w-3.5" /> Print KOT
+            </button>
+          )}
         </div>
       )}
       {error && (

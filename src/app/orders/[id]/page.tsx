@@ -118,7 +118,7 @@ function OrderDetailsContent() {
     } finally {
       setLoading(false);
     }
-  }, [orderId]);
+  }, [orderId, autoOpenPay]);
 
   useEffect(() => {
     loadOrder();

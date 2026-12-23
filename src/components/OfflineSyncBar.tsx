@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { CloudOff, RefreshCw, Trash2, Wifi } from "lucide-react";
+import { CloudOff, Printer, RefreshCw, Trash2, Wifi } from "lucide-react";
 import { Modal } from "@/components/ui/DataTableStates";
 import { formatPKR } from "@/lib/domain/calculations";
 import {
@@ -12,6 +12,7 @@ import {
   syncOfflineQueue,
   type OfflineQueueEntry,
 } from "@/lib/offline/syncQueue";
+import { printOfflineKot } from "@/lib/offline/printKot";
 
 export function OfflineSyncBar() {
   const [isOnline, setIsOnline] = useState(true);
@@ -183,7 +184,14 @@ export function OfflineSyncBar() {
                     <div className="text-[12px] text-rose-700">{entry.error}</div>
                   )}
 
-                  <div className="flex items-center gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => printOfflineKot(entry.payload)}
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-black/[0.1] px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                    >
+                      <Printer className="h-3 w-3" /> Print KOT
+                    </button>
                     {isOnline && entry.status === "failed" && (
                       <button
                         type="button"

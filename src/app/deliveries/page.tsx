@@ -36,14 +36,6 @@ function getShortArea(address: string | null): string {
   return address.split(",")[0].trim() || "Mansehra";
 }
 
-function isOrderActiveForRider(order: Order): boolean {
-  return (
-    Boolean(order.rider_id) &&
-    !["delivered", "cancelled", "failed_delivery"].includes(order.delivery_status) &&
-    order.status !== "cancelled"
-  );
-}
-
 function getTopLine(
   order: Order,
   opts?: { isOrderComplete?: boolean }
