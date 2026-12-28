@@ -3,12 +3,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { canAccessRoute, getDefaultRouteForRole, getStaffSignInDestination, isStaffRole } from "@/lib/auth/permissions";
 import { getSupabaseEnv } from "./config";
 
+const PUBLIC_ROUTES = new Set(["/", "/features", "/pricing", "/about", "/contact", "/faq"]);
+
 export async function updateSession(request: NextRequest) {
   const { url, key, isConfigured } = getSupabaseEnv();
   const pathname = request.nextUrl.pathname;
   const isLogin = pathname === "/login";
+  const isPublic = PUBLIC_ROUTES.has(pathname);
   const isApiOrStatic = pathname.startsWith("/api/") || pathname.startsWith("/_next/") || pathname.includes(".");
-  if (!isConfigured || isApiOrStatic) {
+  if (!isConfigured || isApiOrStatic || isPublic) {
     return NextResponse.next({ request });
   }
 

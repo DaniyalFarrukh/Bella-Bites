@@ -5,7 +5,7 @@ export function isStaffRole(role: unknown): role is StaffRole {
 }
 
 export const ROLE_DEFAULT_ROUTE: Record<StaffRole, string> = {
-  admin: "/",
+  admin: "/dashboard",
   cashier: "/orders",
   kitchen: "/kitchen",
   rider: "/deliveries",
@@ -14,7 +14,7 @@ export const ROLE_DEFAULT_ROUTE: Record<StaffRole, string> = {
 const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
   admin: ["*"],
   cashier: [
-    "/",
+    "/dashboard",
     "/orders",
     "/tables",
     "/reservations",
@@ -28,8 +28,8 @@ const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
 };
 
 export function getDefaultRouteForRole(role: StaffRole | null | undefined): string {
-  if (!role) return "/";
-  return ROLE_DEFAULT_ROUTE[role] || "/";
+  if (!role) return "/dashboard";
+  return ROLE_DEFAULT_ROUTE[role] || "/dashboard";
 }
 
 export function getStaffSignInDestination(role: StaffRole, next?: string | null): string {

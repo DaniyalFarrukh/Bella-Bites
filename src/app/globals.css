@@ -155,6 +155,73 @@ textarea {
   background: rgba(255, 255, 255, 0.22);
 }
 
+@keyframes ks-bar {
+  0% {
+    transform: scaleY(0.12);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes ks-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes ks-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ks-float {
+  0%,
+  to {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.ks-bar {
+  transform-origin: bottom;
+  animation: ks-bar 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ks-draw {
+  stroke-dasharray: 280;
+  stroke-dashoffset: 280;
+  animation: ks-draw 1.6s ease forwards 0.35s;
+}
+
+.ks-rise {
+  animation: ks-rise 0.55s ease both;
+}
+
+.ks-float {
+  animation: ks-float 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-bar,
+  .ks-draw,
+  .ks-rise,
+  .ks-float {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

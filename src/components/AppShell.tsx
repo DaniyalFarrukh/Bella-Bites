@@ -51,7 +51,7 @@ const NAV_SECTIONS = [
   {
     label: "Operations",
     items: [
-      { href: "/", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
       { href: "/orders", label: "Orders", icon: ClipboardList },
       { href: "/tables", label: "Tables", icon: Utensils },
       { href: "/reservations", label: "Reservations", icon: CalendarClock },
@@ -90,7 +90,7 @@ const NAV_SECTIONS = [
 ];
 
 const MOBILE_NAV = [
-  { href: "/", label: "Home", icon: LayoutDashboard },
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard },
   { href: "/orders", label: "Orders", icon: ClipboardList },
   { href: "/orders/new", label: "New", icon: Plus },
   { href: "/tables", label: "Tables", icon: Utensils },
@@ -243,7 +243,7 @@ export function AppShell({
   };
 
   const isActive = (href: string) => {
-    if (href === "/") return pathname === "/";
+    if (href === "/dashboard") return pathname === "/dashboard";
     if (href === "/riders") return pathname === "/riders";
     return pathname === href || pathname.startsWith(`${href}/`);
   };

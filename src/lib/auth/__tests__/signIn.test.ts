@@ -108,13 +108,20 @@ describe("staff sign-in", () => {
 
   it("falls back to the role home for protected, external or auth destinations", () => {
     expect(getStaffSignInDestination("cashier", "/staff")).toBe("/orders");
-    for (const next of ["//example.test", "/\\example.test", "/%2Fexample.test", "https://example.test", "/login?next=/", "/api/auth/logout"]) {
-      expect(getStaffSignInDestination("admin", next)).toBe("/");
+    for (const next of ["//example.test", "/\\example.test", "/%2Fexample.test", "https://example.test", "/login?next=/dashboard", "/api/auth/logout"]) {
+      expect(getStaffSignInDestination("admin", next)).toBe("/dashboard");
     }
   });
 });
 
 describe("staff session redirects", () => {
+  it("allows unauthenticated visitors to view public marketing routes", async () => {
+    mockSupabase({ hasUser: false });
+    for (const path of ["/", "/features", "/pricing", "/about", "/contact", "/faq"]) {
+      const response = await updateSession(new NextRequest(`http://localhost${path}`));
+      expect(response.headers.get("Location")).toBeNull();
+    }
+  });
   it("forwards refreshed session cookies and prohibitions on caching", async () => {
     mockSupabase();
     const response = await updateSession(new NextRequest("http://localhost/login?next=%2Forders%2Fnew%3Ftype%3Ddelivery"));

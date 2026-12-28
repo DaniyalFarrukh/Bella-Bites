@@ -3,7 +3,8 @@
 import React, { Suspense, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, Loader2 } from "lucide-react";
+import Link from "next/link";
+import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import type { StaffRole } from "@/types/database";
 import { RoleDropdown } from "./RoleDropdown";
 
@@ -54,7 +55,7 @@ function LoginForm() {
         return;
       }
 
-      window.location.assign(payload.redirectTo || "/");
+      window.location.assign(payload.redirectTo || "/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error while signing in.");
     } finally {
@@ -94,6 +95,13 @@ function LoginForm() {
 
       <section aria-labelledby="sign-in-title" className="flex flex-1 items-center justify-center px-3 pt-6 pb-[calc(1.5rem+var(--bb-safe-bottom))] sm:px-10 lg:px-12 lg:pt-10">
         <div className="w-full max-w-[480px] rounded-2xl border border-divider bg-surface p-5 sm:p-10">
+          <Link
+            href="/"
+            className="mb-5 inline-flex items-center gap-1.5 text-sm text-ink-secondary transition-colors hover:text-foreground"
+          >
+            <ArrowLeft className="h-4 w-4" strokeWidth={1.6} />
+            Back to home
+          </Link>
           <h1 id="sign-in-title" className="text-3xl leading-tight font-bold tracking-[-0.035em] sm:text-4xl">
             Sign in
           </h1>

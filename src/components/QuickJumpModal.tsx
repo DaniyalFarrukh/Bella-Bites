@@ -46,7 +46,7 @@ const QUICK_ITEMS: QuickItem[] = [
   { label: "Record wastage", group: "Quick actions", href: "/inventory/wastage", keywords: "expired damaged discard loss", icon: Trash2 },
   { label: "Physical stock count", group: "Quick actions", href: "/inventory/counts", keywords: "audit variance adjust", icon: ClipboardCheck },
 
-  { label: "Overview dashboard", group: "Pages", href: "/", keywords: "home sales kpi summary", icon: LayoutDashboard },
+  { label: "Overview dashboard", group: "Pages", href: "/dashboard", keywords: "home sales kpi summary", icon: LayoutDashboard },
   { label: "Orders", group: "Pages", href: "/orders", keywords: "list active bills invoices", icon: ClipboardList },
   { label: "Tables floor view", group: "Pages", href: "/tables", keywords: "dine in seats cleaning", icon: Utensils },
   { label: "Reservations", group: "Pages", href: "/reservations", keywords: "booking schedule guest", icon: CalendarClock },
