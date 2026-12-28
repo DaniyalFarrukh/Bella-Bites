@@ -7,7 +7,6 @@ export function isStaffRole(role: unknown): role is StaffRole {
 export const ROLE_DEFAULT_ROUTE: Record<StaffRole, string> = {
   admin: "/",
   cashier: "/orders",
-  waiter: "/tables",
   kitchen: "/kitchen",
   rider: "/deliveries",
 };
@@ -24,7 +23,6 @@ const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
     "/riders/settlements",
     "/shifts",
   ],
-  waiter: ["/tables", "/reservations", "/orders"],
   kitchen: ["/kitchen", "/inventory/wastage"],
   rider: ["/deliveries", "/orders/"],
 };
@@ -90,7 +88,7 @@ export function canAccessRoute(
 }
 
 export function canCreateOrders(role: StaffRole | null | undefined): boolean {
-  return role === "admin" || role === "cashier" || role === "waiter";
+  return role === "admin" || role === "cashier";
 }
 
 export function getRoleDisplayLabel(role: StaffRole | null | undefined): string {
@@ -99,8 +97,6 @@ export function getRoleDisplayLabel(role: StaffRole | null | undefined): string 
       return "Admin";
     case "cashier":
       return "Cashier";
-    case "waiter":
-      return "Waiter";
     case "kitchen":
       return "Kitchen staff";
     case "rider":

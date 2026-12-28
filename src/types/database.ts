@@ -1,4 +1,4 @@
-export const STAFF_ROLES = ["admin", "cashier", "waiter", "kitchen", "rider"] as const;
+export const STAFF_ROLES = ["admin", "cashier", "kitchen", "rider"] as const;
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 

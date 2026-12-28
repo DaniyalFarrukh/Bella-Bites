@@ -58,7 +58,7 @@ function OrderDetailsContent() {
   const [refundMethod, setRefundMethod] = useState<PaymentMethod>("cash");
   const [refundReason, setRefundReason] = useState("");
 
-  const canManageOrder = role === "admin" || role === "cashier" || role === "waiter";
+  const canManageOrder = role === "admin" || role === "cashier";
   const canPrep = canManageOrder || role === "kitchen";
   const canRefund = role === "admin";
 
