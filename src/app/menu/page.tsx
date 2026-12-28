@@ -408,15 +408,15 @@ export default function MenuPage() {
         <div className="flex items-center gap-2">
           <Link
             href="/recipes"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
-            <BookOpen className="h-3.5 w-3.5 text-[#595753]" strokeWidth={1.6} />
+            <BookOpen className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.6} />
             <span className="hidden sm:inline">Recipes</span>
           </Link>
           <button
             type="button"
             onClick={() => (menuTab === "deals" ? setDealOpen(true) : setAddOpen(true))}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
           >
             <Plus className="h-4 w-4" strokeWidth={1.75} />
             {menuTab === "deals" ? "Create deal" : "Add item"}
@@ -443,8 +443,8 @@ export default function MenuPage() {
           onClick={() => setMenuTab("items")}
           className={`-mb-px border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition-colors ${
             menuTab === "items"
-              ? "border-[#C9331A] text-[#181817]"
-              : "border-transparent text-[#84817B] hover:text-[#181817]"
+              ? "border-brand text-foreground"
+              : "border-transparent text-ink-muted hover:text-foreground"
           }`}
         >
           Menu items ({items.length})
@@ -454,8 +454,8 @@ export default function MenuPage() {
           onClick={() => setMenuTab("deals")}
           className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition-colors ${
             menuTab === "deals"
-              ? "border-[#C9331A] text-[#181817]"
-              : "border-transparent text-[#84817B] hover:text-[#181817]"
+              ? "border-brand text-foreground"
+              : "border-transparent text-ink-muted hover:text-foreground"
           }`}
         >
           <Tag className="h-3.5 w-3.5" strokeWidth={1.7} />
@@ -474,7 +474,7 @@ export default function MenuPage() {
               <button
                 type="button"
                 onClick={() => setDealOpen(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-[13px] font-medium text-white"
               >
                 <Plus className="h-4 w-4" /> Create first deal
               </button>
@@ -489,7 +489,7 @@ export default function MenuPage() {
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-[15px] font-semibold text-[#181817]">{deal.name}</h3>
+                    <h3 className="text-[15px] font-semibold text-foreground">{deal.name}</h3>
                     <span
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         deal.is_available ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"
@@ -499,13 +499,13 @@ export default function MenuPage() {
                     </span>
                   </div>
                   {deal.description && (
-                    <p className="mt-1 text-[12px] text-[#84817B]">{deal.description}</p>
+                    <p className="mt-1 text-[12px] text-ink-muted">{deal.description}</p>
                   )}
                   <div className="mt-2.5 flex flex-wrap gap-1">
                     {(deal.deal_items || []).map((di) => (
                       <span
                         key={di.id}
-                        className="rounded-md bg-[#F4F3F0] px-2 py-0.5 text-[11px] text-[#4A4844]"
+                        className="rounded-md bg-background px-2 py-0.5 text-[11px] text-ink-secondary"
                       >
                         {di.quantity}× {di.menu_items?.name || "Item"}
                       </span>
@@ -514,11 +514,11 @@ export default function MenuPage() {
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-black/[0.06] pt-3">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-[16px] font-bold tabular-nums text-[#C9331A]">
+                    <span className="text-[16px] font-bold tabular-nums text-brand">
                       {formatPKR(deal.deal_price)}
                     </span>
                     {Number(deal.original_price) > Number(deal.deal_price) && (
-                      <span className="text-[12px] tabular-nums text-[#84817B] line-through">
+                      <span className="text-[12px] tabular-nums text-ink-muted line-through">
                         {formatPKR(deal.original_price)}
                       </span>
                     )}
@@ -528,7 +528,7 @@ export default function MenuPage() {
                     onClick={() => toggleDealAvailability(deal)}
                     className={`h-8 rounded-lg px-3 text-[12px] font-medium ${
                       deal.is_available
-                        ? "border border-black/[0.12] bg-white text-[#181817] hover:bg-[#F1F0EC]"
+                        ? "border border-black/[0.12] bg-white text-foreground hover:bg-subtle"
                         : "bg-emerald-700 text-white hover:bg-emerald-800"
                     }`}
                   >
@@ -548,14 +548,14 @@ export default function MenuPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search dish or category"
-          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817] outline-none placeholder:text-[#84817B] focus:border-[#C9331A] sm:max-w-xs"
+          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-foreground outline-none placeholder:text-ink-muted focus:border-brand sm:max-w-xs"
         />
 
         {groupedCategories.length > 0 && (
           <button
             type="button"
             onClick={toggleAllGroups}
-            className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817]"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-ink-secondary hover:bg-subtle hover:text-foreground"
           >
             {anyOpen ? "Collapse all" : "Expand all"}
           </button>
@@ -573,8 +573,8 @@ export default function MenuPage() {
           }}
           className={`inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition-colors ${
             selectedCategory === "all" && !soldOutOnly && !noRecipeOnly
-              ? "bg-[#181817] text-white"
-              : "text-[#595753] hover:bg-[#ECEBE7]"
+              ? "bg-foreground text-white"
+              : "text-ink-secondary hover:bg-subtle"
           }`}
         >
           All ({items.length})
@@ -600,7 +600,7 @@ export default function MenuPage() {
             onClick={() => setSoldOutOnly((p) => !p)}
             className={`inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition-colors ${
               soldOutOnly
-                ? "bg-[#C9331A] text-white"
+                ? "bg-brand text-white"
                 : "bg-rose-50 text-rose-700 hover:bg-rose-100"
             }`}
           >
@@ -623,12 +623,12 @@ export default function MenuPage() {
               type="button"
               onClick={() => setSelectedCategory(active ? "all" : cat.id)}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
-                active ? "bg-[#181817] text-white" : "text-[#595753] hover:bg-[#ECEBE7]"
+                active ? "bg-foreground text-white" : "text-ink-secondary hover:bg-subtle"
               }`}
             >
               <span className={`h-2 w-2 rounded-full ${active ? "bg-white/80" : accent.dot}`} />
               <span>{cat.name}</span>
-              <span className={`tabular-nums text-[12px] ${active ? "text-white/75" : "text-[#84817B]"}`}>
+              <span className={`tabular-nums text-[12px] ${active ? "text-white/75" : "text-ink-muted"}`}>
                 {count}
               </span>
             </button>
@@ -651,7 +651,7 @@ export default function MenuPage() {
                 setSoldOutOnly(false);
                 setNoRecipeOnly(false);
               }}
-              className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817]"
+              className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-foreground"
             >
               Reset filters
             </button>
@@ -679,18 +679,18 @@ export default function MenuPage() {
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     {open ? (
-                      <ChevronDown className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                      <ChevronDown className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} />
                     ) : (
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                      <ChevronRight className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} />
                     )}
                     <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${accent.icon}`}>
                       <Icon className="h-4 w-4" strokeWidth={1.8} />
                     </span>
                     <div className="flex min-w-0 items-baseline gap-2.5">
-                      <h2 className="truncate text-[17px] font-semibold leading-tight text-[#181817]">
+                      <h2 className="truncate text-[17px] font-semibold leading-tight text-foreground">
                         {category.name}
                       </h2>
-                      <span className="shrink-0 text-[13px] text-[#84817B]">
+                      <span className="shrink-0 text-[13px] text-ink-muted">
                         {catItems.length} item{catItems.length === 1 ? "" : "s"}
                       </span>
                     </div>
@@ -710,7 +710,7 @@ export default function MenuPage() {
                       return (
                         <div
                           key={item.id}
-                          className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-[#F7F7F5]/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                          className="flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-background/60 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-3 pl-0 sm:pl-7">
                             {(() => {
@@ -725,7 +725,7 @@ export default function MenuPage() {
                                     type="button"
                                     onClick={() => setLightboxItem({ item, src: resolvedSrc })}
                                     title="Open & rotate photo"
-                                    className="shrink-0 rounded-xl transition-[box-shadow,opacity] duration-150 hover:opacity-90 hover:ring-2 hover:ring-[#C9331A]/30 focus:outline-none focus:ring-2 focus:ring-[#C9331A]/40"
+                                    className="shrink-0 rounded-xl transition-[box-shadow,opacity] duration-150 hover:opacity-90 hover:ring-2 hover:ring-brand/30 focus:outline-none focus:ring-2 focus:ring-brand/40"
                                   >
                                     <ItemThumbnail
                                       name={item.name}
@@ -749,7 +749,7 @@ export default function MenuPage() {
                             <div className="flex flex-wrap items-center gap-2">
                               <span
                                 className={`text-[14px] font-medium ${
-                                  item.is_available ? "text-[#181817]" : "text-[#84817B] line-through"
+                                  item.is_available ? "text-foreground" : "text-ink-muted line-through"
                                 }`}
                               >
                                 {item.name}
@@ -774,7 +774,7 @@ export default function MenuPage() {
                             </div>
 
                             {showDesc && (
-                              <p className="mt-0.5 truncate text-[12px] text-[#84817B]">
+                              <p className="mt-0.5 truncate text-[12px] text-ink-muted">
                                 {item.description}
                               </p>
                             )}
@@ -784,10 +784,10 @@ export default function MenuPage() {
                                 {variants.map((v) => (
                                   <span
                                     key={v.id}
-                                    className="inline-flex items-center rounded-md bg-[#F4F3F0] px-2 py-0.5 text-[12px] tabular-nums text-[#4A4844]"
+                                    className="inline-flex items-center rounded-md bg-background px-2 py-0.5 text-[12px] tabular-nums text-ink-secondary"
                                   >
                                     <span className="font-medium">{shortVariantName(v.name)}</span>
-                                    <span className="mx-1 text-[#A4A19B]">·</span>
+                                    <span className="mx-1 text-ink-muted">·</span>
                                     <span>{formatCompactPrice(v.price)}</span>
                                   </span>
                                 ))}
@@ -799,7 +799,7 @@ export default function MenuPage() {
                           <div className="flex shrink-0 items-center justify-between gap-2 sm:justify-end">
                             <label
                               title={item.image_url ? "Change photo (max 5 MB)" : "Add photo (max 5 MB)"}
-                              className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border border-black/[0.1] bg-white text-[#595753] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817] ${
+                              className={`inline-flex h-8 cursor-pointer items-center justify-center gap-1 rounded-lg border border-black/[0.1] bg-white text-ink-secondary transition-colors hover:bg-subtle hover:text-foreground ${
                                 item.image_url ? "px-2.5 text-[12px] font-medium" : "w-8"
                               } ${uploadingItemId === item.id ? "opacity-50 pointer-events-none" : ""}`}
                             >
@@ -830,11 +830,11 @@ export default function MenuPage() {
                               </button>
                             )}
                             {variants.length === 0 ? (
-                              <span className="text-[14px] font-semibold tabular-nums text-[#181817]">
+                              <span className="text-[14px] font-semibold tabular-nums text-foreground">
                                 {formatPKR(item.base_price)}
                               </span>
                             ) : (
-                              <span className="text-[12px] tabular-nums text-[#84817B]">
+                              <span className="text-[12px] tabular-nums text-ink-muted">
                                 From {formatPKR(variants[0].price)}
                               </span>
                             )}
@@ -844,7 +844,7 @@ export default function MenuPage() {
                               onClick={() => toggleAvailability(item)}
                               className={`inline-flex h-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg px-3 text-[12px] font-medium transition-colors ${
                                 item.is_available
-                                  ? "border border-black/[0.12] bg-white text-[#181817] hover:bg-[#F1F0EC]"
+                                  ? "border border-black/[0.12] bg-white text-foreground hover:bg-subtle"
                                   : "bg-emerald-700 text-white hover:bg-emerald-800"
                               }`}
                             >
@@ -863,20 +863,20 @@ export default function MenuPage() {
           {/* Add-ons Card */}
           {addons.length > 0 && selectedCategory === "all" && !soldOutOnly && !search.trim() && (
             <section className="rounded-xl border border-black/[0.08] bg-white p-5">
-              <h2 className="mb-3 text-[15px] font-semibold text-[#181817]">Add-ons</h2>
+              <h2 className="mb-3 text-[15px] font-semibold text-foreground">Add-ons</h2>
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {addons.map((a) => (
                   <div
                     key={a.id}
-                    className="flex items-center justify-between rounded-lg bg-[#F7F7F5] px-3.5 py-2.5 text-[13px]"
+                    className="flex items-center justify-between rounded-lg bg-background px-3.5 py-2.5 text-[13px]"
                   >
                     <div className="min-w-0 pr-2">
-                      <div className="truncate font-medium text-[#181817]">{a.name}</div>
+                      <div className="truncate font-medium text-foreground">{a.name}</div>
                       {a.description && (
-                        <div className="truncate text-[12px] text-[#84817B]">{a.description}</div>
+                        <div className="truncate text-[12px] text-ink-muted">{a.description}</div>
                       )}
                     </div>
-                    <div className="shrink-0 font-semibold tabular-nums text-[#C9331A]">
+                    <div className="shrink-0 font-semibold tabular-nums text-brand">
                       {formatPKR(a.price)}
                     </div>
                   </div>
@@ -929,22 +929,22 @@ export default function MenuPage() {
               className="h-10 w-full rounded-lg border border-black/[0.1] px-3"
             />
           </div>
-          <div className="space-y-2 rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-3">
+          <div className="space-y-2 rounded-xl border border-black/[0.08] bg-background p-3">
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-[#181817]">Bundled items</span>
+              <span className="text-[12px] font-semibold text-foreground">Bundled items</span>
               <button
                 type="button"
                 onClick={() =>
                   items[0] &&
                   setDealLines((prev) => [...prev, { menu_item_id: items[0].id, quantity: 1 }])
                 }
-                className="text-[12px] font-medium text-[#C9331A] hover:underline"
+                className="text-[12px] font-medium text-brand hover:underline"
               >
                 + Add dish
               </button>
             </div>
             {dealLines.length === 0 ? (
-              <p className="text-[12px] text-[#84817B]">Tap “+ Add dish” to pick items in this combo.</p>
+              <p className="text-[12px] text-ink-muted">Tap “+ Add dish” to pick items in this combo.</p>
             ) : (
               dealLines.map((line, idx) => (
                 <div key={idx} className="flex items-center gap-2">
@@ -998,7 +998,7 @@ export default function MenuPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {submitting ? "Saving..." : "Save deal"}
             </button>
@@ -1014,7 +1014,7 @@ export default function MenuPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -1050,7 +1050,7 @@ export default function MenuPage() {
               rows={2}
               value={desc}
               onChange={(e) => setDesc(e.target.value)}
-              className="w-full rounded-lg border border-black/[0.1] px-3 py-2 outline-none focus:border-[#C9331A]"
+              className="w-full rounded-lg border border-black/[0.1] px-3 py-2 outline-none focus:border-brand"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -1064,7 +1064,7 @@ export default function MenuPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {submitting ? "Saving..." : "Save item"}
             </button>

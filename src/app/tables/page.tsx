@@ -345,7 +345,7 @@ export default function TablesPage() {
       await loadData();
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "Only Admin or Manager can add tables."
+        e instanceof Error ? e.message : "Only admins can add tables."
       );
     } finally {
       setBusy(false);
@@ -398,8 +398,8 @@ export default function TablesPage() {
     if (!selectedTable || !selectedMeta) {
       return (
         <div className="flex h-full min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.14] bg-white/70 p-6 text-center">
-          <p className="text-[15px] font-semibold text-[#181817]">Select a table</p>
-          <p className="mt-1 text-[13px] text-[#84817B]">
+          <p className="text-[15px] font-semibold text-foreground">Select a table</p>
+          <p className="mt-1 text-[13px] text-ink-muted">
             Tap any table card to view its order, reservation, or actions.
           </p>
         </div>
@@ -418,24 +418,24 @@ export default function TablesPage() {
     const primaryOrder = tableOrders[0] || null;
 
     return (
-      <div className="flex flex-col rounded-2xl border border-black/[0.08] bg-white p-5 text-[#181817]">
+      <div className="flex flex-col rounded-2xl border border-black/[0.08] bg-white p-5 text-foreground">
         <div className="flex items-start justify-between gap-3 border-b border-black/[0.08] pb-4">
           <div>
             <div className="flex items-baseline gap-2.5">
-              <h2 className="text-[28px] font-semibold leading-none text-[#181817]">
+              <h2 className="text-[28px] font-semibold leading-none text-foreground">
                 {selectedTable.table_number}
               </h2>
-              <span className="text-[13px] text-[#84817B]">
+              <span className="text-[13px] text-ink-muted">
                 {selectedTable.section} · {selectedTable.capacity} seats
               </span>
             </div>
-            <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#595753]">
+            <div className="mt-2 inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary">
               <span
                 className={`h-2 w-2 rounded-full ${
                   displayStatus === "available"
                     ? "bg-emerald-600"
                     : displayStatus === "occupied"
-                    ? "bg-[#C9331A]"
+                    ? "bg-brand"
                     : displayStatus === "reserved"
                     ? "bg-amber-500"
                     : "bg-sky-600"
@@ -450,7 +450,7 @@ export default function TablesPage() {
             type="button"
             onClick={() => setMobileSheetOpen(false)}
             aria-label="Close table details"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-[#595753] hover:bg-[#F1F0EC] lg:hidden"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-secondary hover:bg-subtle lg:hidden"
           >
             <X className="h-5 w-5" />
           </button>
@@ -465,16 +465,16 @@ export default function TablesPage() {
                   return (
                     <div
                       key={order.id}
-                      className="rounded-xl border border-black/[0.07] bg-[#F7F7F5] p-3.5"
+                      className="rounded-xl border border-black/[0.07] bg-background p-3.5"
                     >
                       <div className="flex items-baseline justify-between gap-2">
                         <Link
                           href={`/orders/${order.id}`}
-                          className="font-semibold text-[#C9331A] hover:underline"
+                          className="font-semibold text-brand hover:underline"
                         >
                           #{order.order_number}
                         </Link>
-                        <span className="text-[12px] text-[#595753]">
+                        <span className="text-[12px] text-ink-secondary">
                           {getOrderStateLabel(order)}
                           {nowMs ? ` · ${formatTimeSeated(order.created_at, nowMs)}` : ""}
                         </span>
@@ -484,7 +484,7 @@ export default function TablesPage() {
                         <ul className="mt-2.5 space-y-1.5 border-t border-black/[0.07] pt-2.5 text-[13px]">
                           {activeItems.map((item) => (
                             <li key={item.id} className="flex justify-between gap-2">
-                              <span className="text-[#181817]">
+                              <span className="text-foreground">
                                 <span className="font-semibold tabular-nums">
                                   {item.quantity}×
                                 </span>{" "}
@@ -493,7 +493,7 @@ export default function TablesPage() {
                                   ? ` · ${item.variant_name_snapshot}`
                                   : ""}
                               </span>
-                              <span className="shrink-0 tabular-nums text-[#595753]">
+                              <span className="shrink-0 tabular-nums text-ink-secondary">
                                 {formatPKR(item.line_subtotal)}
                               </span>
                             </li>
@@ -501,9 +501,9 @@ export default function TablesPage() {
                         </ul>
                       )}
 
-                      <div className="mt-2 flex justify-between border-t border-black/[0.07] pt-2 text-[12px] text-[#595753]">
+                      <div className="mt-2 flex justify-between border-t border-black/[0.07] pt-2 text-[12px] text-ink-secondary">
                         <span>Balance due</span>
-                        <span className="font-semibold tabular-nums text-[#181817]">
+                        <span className="font-semibold tabular-nums text-foreground">
                           {formatPKR(order.balance_due)}
                         </span>
                       </div>
@@ -513,11 +513,11 @@ export default function TablesPage() {
               </div>
 
               <div className="flex items-baseline justify-between border-t border-black/[0.08] pt-3">
-                <span className="text-[13px] text-[#595753]">
+                <span className="text-[13px] text-ink-secondary">
                   {tableOrders.length > 1 ? "Combined total" : "Total bill"}
                 </span>
                 <div className="text-right">
-                  <div className="text-[22px] font-semibold tabular-nums text-[#181817]">
+                  <div className="text-[22px] font-semibold tabular-nums text-foreground">
                     {formatPKR(combinedTotal)}
                   </div>
                   {combinedBalance > 0 && (
@@ -531,7 +531,7 @@ export default function TablesPage() {
           )}
 
           {displayStatus === "occupied" && tableOrders.length === 0 && (
-            <div className="rounded-xl border border-black/[0.07] bg-[#F7F7F5] p-4 text-[13px] text-[#595753]">
+            <div className="rounded-xl border border-black/[0.07] bg-background p-4 text-[13px] text-ink-secondary">
               No active order linked to this table.
             </div>
           )}
@@ -554,14 +554,14 @@ export default function TablesPage() {
           )}
 
           {laterRes && displayStatus !== "reserved" && (
-            <div className="rounded-xl border border-black/[0.07] bg-[#F7F7F5] px-3.5 py-2.5 text-[12px] text-[#595753]">
+            <div className="rounded-xl border border-black/[0.07] bg-background px-3.5 py-2.5 text-[12px] text-ink-secondary">
               Upcoming booking: {laterRes.reservation_date} at{" "}
               {formatReservationTime(laterRes.start_time)} ({laterRes.customer_name})
             </div>
           )}
 
           {displayStatus === "cleaning" && (
-            <p className="text-[13px] text-[#595753]">
+            <p className="text-[13px] text-ink-secondary">
               Mark this table free once it is wiped down and ready for guests.
             </p>
           )}
@@ -571,7 +571,7 @@ export default function TablesPage() {
           {displayStatus === "available" && (
             <Link
               href={`/orders/new?type=dine_in&tableId=${selectedTable.id}`}
-              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#C9331A] px-4 text-[14px] font-semibold text-white transition-colors hover:bg-[#AE2912] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9331A]/40"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-brand px-4 text-[14px] font-semibold text-white transition-colors hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               Take order
             </Link>
@@ -582,13 +582,13 @@ export default function TablesPage() {
               <div className="grid grid-cols-2 gap-2">
                 <Link
                   href={`/orders/${primaryOrder.id}`}
-                  className="flex min-h-[44px] items-center justify-center rounded-xl bg-[#C9331A] px-3 text-[13px] font-semibold text-white hover:bg-[#AE2912]"
+                  className="flex min-h-[44px] items-center justify-center rounded-xl bg-brand px-3 text-[13px] font-semibold text-white hover:bg-brand-hover"
                 >
                   Take payment
                 </Link>
                 <Link
                   href={`/orders/${primaryOrder.id}`}
-                  className="flex min-h-[44px] items-center justify-center rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                  className="flex min-h-[44px] items-center justify-center rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-background"
                 >
                   Add items
                 </Link>
@@ -596,9 +596,9 @@ export default function TablesPage() {
               <div className="grid grid-cols-2 gap-2">
                 <Link
                   href={`/orders/${primaryOrder.id}/receipt`}
-                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-background"
                 >
-                  <Printer className="h-4 w-4 text-[#595753]" strokeWidth={1.6} />
+                  <Printer className="h-4 w-4 text-ink-secondary" strokeWidth={1.6} />
                   Print bill
                 </Link>
                 <button
@@ -607,9 +607,9 @@ export default function TablesPage() {
                     setMoveDestId(freeDestinationTables[0]?.id || "");
                     setMoveOpen(true);
                   }}
-                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                  className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-background"
                 >
-                  <ArrowRightLeft className="h-4 w-4 text-[#595753]" strokeWidth={1.6} />
+                  <ArrowRightLeft className="h-4 w-4 text-ink-secondary" strokeWidth={1.6} />
                   Move table
                 </button>
               </div>
@@ -618,7 +618,7 @@ export default function TablesPage() {
                 type="button"
                 disabled={busy || hasUnpaidOrder}
                 onClick={() => handleSetStatus(selectedTable, "cleaning")}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817] transition-colors hover:bg-[#F7F7F5] disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-foreground transition-colors hover:bg-background disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Mark for cleaning
               </button>
@@ -634,7 +634,7 @@ export default function TablesPage() {
             <>
               <Link
                 href={`/orders/new?type=dine_in&tableId=${selectedTable.id}`}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#C9331A] px-4 text-[14px] font-semibold text-white hover:bg-[#AE2912]"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-brand px-4 text-[14px] font-semibold text-white hover:bg-brand-hover"
               >
                 Take order
               </Link>
@@ -642,7 +642,7 @@ export default function TablesPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => handleSetStatus(selectedTable, "available")}
-                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817] hover:bg-[#F7F7F5] disabled:opacity-50"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-foreground hover:bg-background disabled:opacity-50"
               >
                 Mark as free
               </button>
@@ -654,7 +654,7 @@ export default function TablesPage() {
               type="button"
               disabled={busy}
               onClick={() => handleSeatGuests(selectedTable, imminentRes)}
-              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#C9331A] px-4 text-[14px] font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="flex min-h-[44px] w-full items-center justify-center rounded-xl bg-brand px-4 text-[14px] font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
             >
               Seat guests
             </button>
@@ -685,22 +685,22 @@ export default function TablesPage() {
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
-            <RefreshCw className="h-4 w-4 text-[#595753]" strokeWidth={1.6} />
+            <RefreshCw className="h-4 w-4 text-ink-secondary" strokeWidth={1.6} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
-            <Plus className="h-4 w-4 text-[#595753]" strokeWidth={1.7} />
+            <Plus className="h-4 w-4 text-ink-secondary" strokeWidth={1.7} />
             Add Table
           </button>
           <Link
             href="/orders/new?type=dine_in"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#C9331A] px-4 text-[13px] font-semibold text-white hover:bg-[#AE2912]"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-hover"
           >
             <Plus className="h-4 w-4" strokeWidth={1.75} />
             New order
@@ -747,16 +747,16 @@ export default function TablesPage() {
               key={chip.key}
               type="button"
               onClick={() => setFilter(chip.key)}
-              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9331A]/30 ${
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 ${
                 active
-                  ? "border-[#181817] bg-[#181817] text-white"
-                  : "border-black/[0.08] bg-white text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817]"
+                  ? "border-foreground bg-foreground text-white"
+                  : "border-black/[0.08] bg-white text-ink-secondary hover:bg-subtle hover:text-foreground"
               }`}
             >
               <span>{chip.label}</span>
               <span
                 className={`tabular-nums ${
-                  active ? "text-white/75" : "text-[#84817B]"
+                  active ? "text-white/75" : "text-ink-muted"
                 }`}
               >
                 {chip.count}
@@ -777,10 +777,10 @@ export default function TablesPage() {
         </div>
       ) : groupedAreas.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-black/[0.15] bg-white p-10 text-center">
-          <p className="text-[16px] font-semibold text-[#181817]">
+          <p className="text-[16px] font-semibold text-foreground">
             No tables match this filter
           </p>
-          <p className="mt-1 text-[13px] text-[#84817B]">
+          <p className="mt-1 text-[13px] text-ink-muted">
             Try switching back to All to see the full floor plan.
           </p>
         </div>
@@ -790,10 +790,10 @@ export default function TablesPage() {
             {groupedAreas.map((group) => (
               <section key={group.area}>
                 <div className="mb-3 flex items-baseline justify-between border-b border-black/[0.08] pb-2">
-                  <h2 className="text-[18px] font-semibold text-[#181817]">
+                  <h2 className="text-[18px] font-semibold text-foreground">
                     {group.area}
                   </h2>
-                  <span className="text-[13px] text-[#84817B]">
+                  <span className="text-[13px] text-ink-muted">
                     {group.freeCount} of {group.total} free
                   </span>
                 </div>
@@ -818,15 +818,15 @@ export default function TablesPage() {
                         key={table.id}
                         type="button"
                         onClick={() => openTable(table.id)}
-                        className={`flex min-h-[124px] w-full flex-col justify-between rounded-2xl border p-4 text-left transition-colors hover:border-[#C9331A]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C9331A]/40 ${cardClass} ${
-                          isSelected ? "ring-2 ring-[#C9331A]" : ""
+                        className={`flex min-h-[124px] w-full flex-col justify-between rounded-2xl border p-4 text-left transition-colors hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${cardClass} ${
+                          isSelected ? "ring-2 ring-brand" : ""
                         }`}
                       >
                         <div className="flex w-full items-start justify-between gap-2">
-                          <span className="text-[22px] font-semibold leading-none text-[#181817]">
+                          <span className="text-[22px] font-semibold leading-none text-foreground">
                             {table.table_number}
                           </span>
-                          <span className="inline-flex items-center gap-1 text-[12px] text-[#84817B]">
+                          <span className="inline-flex items-center gap-1 text-[12px] text-ink-muted">
                             <Users className="h-3.5 w-3.5" strokeWidth={1.6} />
                             {table.capacity}
                           </span>
@@ -861,11 +861,11 @@ export default function TablesPage() {
 
                           {meta.displayStatus === "occupied" && primaryOrder && (
                             <div className="flex items-baseline justify-between gap-1 text-[12px] tabular-nums">
-                              <span className="font-semibold text-[#181817]">
+                              <span className="font-semibold text-foreground">
                                 {formatPKR(meta.combinedTotal)}
                               </span>
                               {nowMs && (
-                                <span className="text-[#595753]">
+                                <span className="text-ink-secondary">
                                   {formatTimeSeated(primaryOrder.created_at, nowMs)}
                                 </span>
                               )}
@@ -873,7 +873,7 @@ export default function TablesPage() {
                           )}
 
                           {meta.laterRes && meta.displayStatus !== "reserved" && (
-                            <div className="truncate text-[11px] text-[#84817B]">
+                            <div className="truncate text-[11px] text-ink-muted">
                               Booked {meta.laterRes.reservation_date}{" "}
                               {formatReservationTime(meta.laterRes.start_time)}
                             </div>
@@ -910,25 +910,25 @@ export default function TablesPage() {
       {addOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/35" onClick={() => setAddOpen(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-[#181817] shadow-xl">
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-foreground shadow-xl">
             <h2 className="text-[18px] font-semibold">Add table</h2>
             <form onSubmit={handleAddTable} className="mt-4 space-y-3 text-[13px]">
               <div>
-                <label className="mb-1 block font-medium text-[#595753]">Table number</label>
+                <label className="mb-1 block font-medium text-ink-secondary">Table number</label>
                 <input
                   required
                   value={tableNumber}
                   onChange={(e) => setTableNumber(e.target.value)}
                   placeholder="e.g. T7 or VIP2"
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#595753]">Area</label>
+                <label className="mb-1 block font-medium text-ink-secondary">Area</label>
                 <select
                   value={section}
                   onChange={(e) => setSection(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
                 >
                   <option>Main Hall</option>
                   <option>Family Hall</option>
@@ -936,14 +936,14 @@ export default function TablesPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-[#595753]">Seats</label>
+                <label className="mb-1 block font-medium text-ink-secondary">Seats</label>
                 <input
                   type="number"
                   min="1"
                   max="30"
                   value={capacity}
                   onChange={(e) => setCapacity(Number(e.target.value))}
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
@@ -957,7 +957,7 @@ export default function TablesPage() {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="min-h-[44px] rounded-xl bg-[#C9331A] px-5 font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+                  className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
                 >
                   Create table
                 </button>
@@ -971,16 +971,16 @@ export default function TablesPage() {
       {moveOpen && selectedTable && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="fixed inset-0 bg-black/35" onClick={() => setMoveOpen(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-[#181817] shadow-xl">
+          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-foreground shadow-xl">
             <h2 className="text-[18px] font-semibold">
               Move Table {selectedTable.table_number}
             </h2>
-            <p className="mt-1 text-[13px] text-[#84817B]">
+            <p className="mt-1 text-[13px] text-ink-muted">
               Choose a free table to move {selectedMeta?.tableOrders.length || 0} active order(s).
             </p>
             {freeDestinationTables.length === 0 ? (
               <div className="mt-4 space-y-4">
-                <p className="rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-4 text-[13px] text-[#595753]">
+                <p className="rounded-xl border border-black/[0.08] bg-background p-4 text-[13px] text-ink-secondary">
                   No free tables available right now.
                 </p>
                 <button
@@ -997,7 +997,7 @@ export default function TablesPage() {
                   required
                   value={moveDestId}
                   onChange={(e) => setMoveDestId(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-[#181817] outline-none focus:border-[#C9331A]"
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
                 >
                   {freeDestinationTables.map((t) => (
                     <option key={t.id} value={t.id}>
@@ -1016,7 +1016,7 @@ export default function TablesPage() {
                   <button
                     type="submit"
                     disabled={busy || !moveDestId}
-                    className="min-h-[44px] rounded-xl bg-[#C9331A] px-5 font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+                    className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
                   >
                     {busy ? "Moving..." : "Move order"}
                   </button>

@@ -1,8 +1,11 @@
-import type { StaffRole } from "@/types/database";
+import { STAFF_ROLES, type StaffRole } from "@/types/database";
+
+export function isStaffRole(role: unknown): role is StaffRole {
+  return STAFF_ROLES.some((staffRole) => staffRole === role);
+}
 
 export const ROLE_DEFAULT_ROUTE: Record<StaffRole, string> = {
   admin: "/",
-  manager: "/",
   cashier: "/orders",
   waiter: "/tables",
   kitchen: "/kitchen",
@@ -11,23 +14,6 @@ export const ROLE_DEFAULT_ROUTE: Record<StaffRole, string> = {
 
 const ROLE_ALLOWED_PREFIXES: Record<StaffRole, string[]> = {
   admin: ["*"],
-  manager: [
-    "/",
-    "/orders",
-    "/tables",
-    "/reservations",
-    "/kitchen",
-    "/deliveries",
-    "/riders",
-    "/payments",
-    "/inventory",
-    "/recipes",
-    "/menu",
-    "/purchases",
-    "/suppliers",
-    "/reports",
-    "/shifts",
-  ],
   cashier: [
     "/",
     "/orders",
@@ -79,15 +65,13 @@ export function canAccessRoute(
 }
 
 export function canCreateOrders(role: StaffRole | null | undefined): boolean {
-  return role === "admin" || role === "manager" || role === "cashier" || role === "waiter";
+  return role === "admin" || role === "cashier" || role === "waiter";
 }
 
 export function getRoleDisplayLabel(role: StaffRole | null | undefined): string {
   switch (role) {
     case "admin":
       return "Admin";
-    case "manager":
-      return "Manager";
     case "cashier":
       return "Cashier";
     case "waiter":

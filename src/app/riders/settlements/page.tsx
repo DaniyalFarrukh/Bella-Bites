@@ -136,14 +136,14 @@ export default function RiderSettlementsPage() {
         status: evaluation.status,
         notes:
           notes.trim() ||
-          (evaluation.needsManagerReview ? "Flagged for manager discrepancy review" : null),
+          (evaluation.needsReview ? "Flagged for discrepancy review" : null),
         settled_by: user?.id || null,
       });
       if (err) throw err;
 
       setOpen(false);
       setNotice(
-        evaluation.needsManagerReview
+        evaluation.needsReview
           ? `Settlement ${number} saved (${evaluation.status}) — difference ${formatPKR(evaluation.discrepancy)}.`
           : `Settlement ${number} marked settled.`
       );
@@ -236,7 +236,7 @@ export default function RiderSettlementsPage() {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} /> Record settlement
         </button>
@@ -276,10 +276,10 @@ export default function RiderSettlementsPage() {
                       className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]"
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold text-[#181817]">
+                        <div className="font-semibold text-foreground">
                           {a.riders?.full_name || "Rider"} · #{a.orders?.order_number}
                         </div>
-                        <div className="text-[12px] text-[#84817B]">
+                        <div className="text-[12px] text-ink-muted">
                           {a.orders?.customer_name || "Customer"} · Collected{" "}
                           {formatPKR(a.cash_collected)}
                         </div>
@@ -291,7 +291,7 @@ export default function RiderSettlementsPage() {
                           setCollectAmount(String(due));
                           setCollectNotes("");
                         }}
-                        className="inline-flex h-9 items-center rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+                        className="inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
                       >
                         Collect {formatPKR(due)}
                       </button>
@@ -312,7 +312,7 @@ export default function RiderSettlementsPage() {
             <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[12px] text-[#84817B]">
+                  <thead className="border-b border-black/[0.08] bg-background text-[12px] text-ink-muted">
                     <tr>
                       <th className="px-4 py-3 font-medium">Settlement #</th>
                       <th className="px-4 py-3 font-medium">Rider</th>
@@ -333,13 +333,13 @@ export default function RiderSettlementsPage() {
                       );
                       return (
                         <tr key={s.id}>
-                          <td className="px-4 py-3 font-semibold text-[#C9331A]">
+                          <td className="px-4 py-3 font-semibold text-brand">
                             {s.settlement_number}
                           </td>
                           <td className="px-4 py-3 font-semibold">
                             {s.riders?.full_name || "—"}
                           </td>
-                          <td className="px-4 py-3 text-[#595753]">{s.settlement_date}</td>
+                          <td className="px-4 py-3 text-ink-secondary">{s.settlement_date}</td>
                           <td className="px-4 py-3 text-right tabular-nums">
                             {formatPKR(s.expected_cash)}
                           </td>
@@ -353,7 +353,7 @@ export default function RiderSettlementsPage() {
                             className={`px-4 py-3 text-right font-semibold tabular-nums ${
                               Number(s.discrepancy_amount) !== 0
                                 ? "text-rose-700"
-                                : "text-[#84817B]"
+                                : "text-ink-muted"
                             }`}
                           >
                             {formatPKR(s.discrepancy_amount)}
@@ -370,12 +370,12 @@ export default function RiderSettlementsPage() {
                                   setAdditionalCash(String(remaining));
                                   setReceiveNotes("");
                                 }}
-                                className="inline-flex h-8 items-center rounded-lg bg-[#C9331A] px-3 text-[12px] font-medium text-white hover:bg-[#AE2912]"
+                                className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
                               >
                                 Receive cash
                               </button>
                             ) : (
-                              <span className="text-[12px] text-[#84817B]">Done</span>
+                              <span className="text-[12px] text-ink-muted">Done</span>
                             )}
                           </td>
                         </tr>
@@ -410,7 +410,7 @@ export default function RiderSettlementsPage() {
               required
               value={collectAmount}
               onChange={(e) => setCollectAmount(e.target.value)}
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 tabular-nums outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 tabular-nums outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -419,7 +419,7 @@ export default function RiderSettlementsPage() {
               value={collectNotes}
               onChange={(e) => setCollectNotes(e.target.value)}
               placeholder="e.g. Received in full at counter"
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -433,7 +433,7 @@ export default function RiderSettlementsPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-60"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-60"
             >
               {busy ? "Saving..." : "Confirm cash received"}
             </button>
@@ -462,7 +462,7 @@ export default function RiderSettlementsPage() {
               required
               value={additionalCash}
               onChange={(e) => setAdditionalCash(e.target.value)}
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 tabular-nums outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 tabular-nums outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -471,7 +471,7 @@ export default function RiderSettlementsPage() {
               value={receiveNotes}
               onChange={(e) => setReceiveNotes(e.target.value)}
               placeholder="Remaining balance handed over"
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
@@ -485,7 +485,7 @@ export default function RiderSettlementsPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-60"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-60"
             >
               {busy ? "Saving..." : "Confirm cash received"}
             </button>
@@ -584,7 +584,7 @@ export default function RiderSettlementsPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-60"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-60"
             >
               {busy ? "Saving..." : "Save settlement"}
             </button>

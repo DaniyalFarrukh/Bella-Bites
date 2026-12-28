@@ -156,7 +156,7 @@ export default function WastagePage() {
           </select>
         </div>
         <div className="flex items-end">
-          <button type="submit" className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#C9331A] px-3 py-2 font-semibold text-white">
+          <button type="submit" className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 font-semibold text-white">
             <Trash2 className="h-3.5 w-3.5" /> Record
           </button>
         </div>
@@ -167,7 +167,7 @@ export default function WastagePage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+            <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
               <tr>
                 <th className="px-4 py-3 font-semibold">Date</th>
                 <th className="px-4 py-3 font-semibold">Item</th>
@@ -207,7 +207,7 @@ export default function WastagePage() {
         onClose={() => setConfirmOpen(false)}
       >
         <div className="space-y-4 text-[13px]">
-          <p className="text-[#595753]">
+          <p className="text-ink-secondary">
             {sourceType === "ingredient"
               ? `This will deduct ${qty} ${
                   ingredients.find((i) => i.id === targetId)?.base_unit_code || ""
@@ -230,7 +230,7 @@ export default function WastagePage() {
               type="button"
               disabled={submitting}
               onClick={executeRecord}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {submitting ? "Saving..." : "Confirm wastage"}
             </button>

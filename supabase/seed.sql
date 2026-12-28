@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Bella Bites Restaurant Inventory & Order Management System
 -- Seed Data: Realistic Pakistani Restaurant Dataset (PKR)
--- Safe to run on a fresh database after migrations 001-003.
+-- Run on a fresh database after applying all migrations.
 -- =============================================================================
 
 -- 1. Restaurant Settings

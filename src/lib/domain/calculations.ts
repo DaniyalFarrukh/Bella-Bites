@@ -105,23 +105,23 @@ export function evaluateRiderSettlement(params: {
   expectedCash: number;
   reportedCash: number;
   receivedCash: number;
-}): { discrepancy: number; status: SettlementStatus; needsManagerReview: boolean } {
+}): { discrepancy: number; status: SettlementStatus; needsReview: boolean } {
   const expected = roundMoney(Math.max(0, params.expectedCash));
   const reported = roundMoney(Math.max(0, params.reportedCash));
   const received = roundMoney(Math.max(0, params.receivedCash));
   const discrepancy = roundMoney(received - expected);
 
   if (received === 0 && expected > 0) {
-    return { discrepancy, status: "pending", needsManagerReview: reported !== expected };
+    return { discrepancy, status: "pending", needsReview: reported !== expected };
   }
   if (discrepancy < 0 && received < expected) {
     const status: SettlementStatus = reported > received ? "discrepancy" : "partial";
-    return { discrepancy, status, needsManagerReview: true };
+    return { discrepancy, status, needsReview: true };
   }
   if (discrepancy > 0) {
-    return { discrepancy, status: "discrepancy", needsManagerReview: true };
+    return { discrepancy, status: "discrepancy", needsReview: true };
   }
-  return { discrepancy: 0, status: "settled", needsManagerReview: false };
+  return { discrepancy: 0, status: "settled", needsReview: false };
 }
 
 export function roundMoney(value: number): number {

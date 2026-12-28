@@ -219,7 +219,7 @@ export default function DashboardPage() {
       title="Dashboard"
       subtitle={`${periodLabel} · updated just now`}
       actions={
-        <div className="inline-flex rounded-lg bg-[#ECEBE7] p-1">
+        <div className="inline-flex rounded-lg bg-subtle p-1">
           {([
             { key: "today", label: "Today" },
             { key: "yesterday", label: "Yesterday" },
@@ -231,8 +231,8 @@ export default function DashboardPage() {
               onClick={() => setPeriod(opt.key)}
               className={`h-8 rounded-md px-3 text-[12px] font-medium transition-colors ${
                 period === opt.key
-                  ? "bg-white text-[#181817] shadow-xs"
-                  : "text-[#595753] hover:text-[#181817]"
+                  ? "bg-white text-foreground shadow-xs"
+                  : "text-ink-secondary hover:text-foreground"
               }`}
             >
               {opt.label}
@@ -339,12 +339,12 @@ export default function DashboardPage() {
 
         {/* One clean bar chart: Sales, last 7 days */}
         <section className="rounded-2xl bg-white p-5">
-          <h2 className="mb-4 text-[15px] font-semibold text-[#181817]">
+          <h2 className="mb-4 text-[15px] font-semibold text-foreground">
             Sales, last 7 days
           </h2>
 
           {ordersFailed ? (
-            <div className="flex h-[240px] items-center justify-center text-[13px] text-[#84817B]">
+            <div className="flex h-[240px] items-center justify-center text-[13px] text-ink-muted">
               Not available
             </div>
           ) : (
@@ -382,7 +382,7 @@ export default function DashboardPage() {
                     {chartData.map((entry) => (
                       <Cell
                         key={entry.key}
-                        fill={entry.isToday ? "#C9331A" : "#E4E2DC"}
+                        fill={entry.isToday ? "var(--bb-accent)" : "var(--bb-border)"}
                       />
                     ))}
                   </Bar>
@@ -393,7 +393,7 @@ export default function DashboardPage() {
         </section>
 
         {/* One-line legend */}
-        <div className="text-[12px] text-[#595753]">
+        <div className="text-[12px] text-ink-secondary">
           Green = fine, Amber = check soon, Red = act now
         </div>
       </div>
@@ -421,7 +421,7 @@ function KpiTile({
       ? "bg-amber-50 text-amber-900 hover:bg-amber-100/70"
       : tone === "red"
       ? "bg-rose-50 text-rose-900 hover:bg-rose-100/70"
-      : "bg-[#ECEBE7] text-[#595753] hover:bg-[#E4E2DC]";
+      : "bg-subtle text-ink-secondary hover:bg-divider";
 
   const isUnavailable = value === "Not available";
 

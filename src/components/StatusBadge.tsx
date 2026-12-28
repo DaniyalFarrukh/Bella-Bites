@@ -2,11 +2,11 @@ import React from "react";
 
 const DOT_COLOR: Record<string, string> = {
   // Neutral / inactive
-  draft: "bg-[#84817B]",
-  not_applicable: "bg-[#B5B2AC]",
-  awaiting_preparation: "bg-[#84817B]",
-  offline: "bg-[#84817B]",
-  no_show: "bg-[#84817B]",
+  draft: "bg-ink-muted",
+  not_applicable: "bg-field-border",
+  awaiting_preparation: "bg-ink-muted",
+  offline: "bg-ink-muted",
+  no_show: "bg-ink-muted",
 
   // Positive / complete
   available: "bg-emerald-600",
@@ -34,11 +34,11 @@ const DOT_COLOR: Record<string, string> = {
   confirmed: "bg-amber-600",
 
   // Brand / active preparation
-  preparing: "bg-[#C9331A]",
-  occupied: "bg-[#C9331A]",
-  seated: "bg-[#C9331A]",
-  jazzcash: "bg-[#C9331A]",
-  dine_in: "bg-[#C9331A]",
+  preparing: "bg-brand",
+  occupied: "bg-brand",
+  seated: "bg-brand",
+  jazzcash: "bg-brand",
+  dine_in: "bg-brand",
 
   // Informational
   new: "bg-sky-600",
@@ -50,8 +50,8 @@ const DOT_COLOR: Record<string, string> = {
   delivery: "bg-sky-600",
   bank_transfer: "bg-sky-600",
   easypaisa: "bg-emerald-700",
-  takeaway: "bg-[#595753]",
-  mixed: "bg-[#595753]",
+  takeaway: "bg-ink-secondary",
+  mixed: "bg-ink-secondary",
 
   // Error / shortage
   cancelled: "bg-rose-600",
@@ -62,7 +62,7 @@ const DOT_COLOR: Record<string, string> = {
   low_stock: "bg-rose-600",
   escalated: "bg-rose-600",
   rejected: "bg-rose-600",
-  refunded: "bg-[#595753]",
+  refunded: "bg-ink-secondary",
 };
 
 const LABEL_MAP: Record<string, string> = {
@@ -96,7 +96,7 @@ interface StatusBadgeProps {
 }
 
 export function StatusBadge({ status, label, className = "" }: StatusBadgeProps) {
-  const dot = DOT_COLOR[status] || "bg-[#84817B]";
+  const dot = DOT_COLOR[status] || "bg-ink-muted";
   const sentenceCase = status
     .replace(/_/g, " ")
     .replace(/^./, (c) => c.toUpperCase());
@@ -104,7 +104,7 @@ export function StatusBadge({ status, label, className = "" }: StatusBadgeProps)
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-black/[0.07] bg-[#F7F7F5] px-2 py-0.5 text-[12px] font-medium text-[#3A3835] ${className}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-black/[0.07] bg-background px-2 py-0.5 text-[12px] font-medium text-ink-secondary ${className}`}
     >
       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
       {text}

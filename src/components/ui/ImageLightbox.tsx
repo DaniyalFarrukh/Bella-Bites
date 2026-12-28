@@ -180,7 +180,7 @@ export function ImageLightbox({
             type="button"
             disabled={saving}
             onClick={handlePersistRotation}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-semibold text-white hover:bg-[#AE2912] disabled:opacity-60"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
             {saving ? "Saving..." : "Save rotation"}

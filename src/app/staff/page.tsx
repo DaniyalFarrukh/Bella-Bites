@@ -8,9 +8,8 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
-import type { Profile, StaffRole } from "@/types/database";
-
-const ROLES: StaffRole[] = ["admin", "manager", "cashier", "waiter", "kitchen", "rider"];
+import { getRoleDisplayLabel, isStaffRole } from "@/lib/auth/permissions";
+import { STAFF_ROLES, type Profile, type StaffRole } from "@/types/database";
 
 export default function StaffPage() {
   const { isConfigured } = getSupabaseEnv();
@@ -40,7 +39,10 @@ export default function StaffPage() {
       const supabase = createClient();
       const { data, error: err } = await supabase.from("profiles").select("*").order("full_name");
       if (err) throw err;
-      setStaff((data || []) as Profile[]);
+      const profiles = (data || []) as Profile[];
+      setStaff(profiles.map((profile) =>
+        isStaffRole(profile.role) ? profile : { ...profile, role: null, is_active: false }
+      ));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load staff");
     } finally {
@@ -59,7 +61,10 @@ export default function StaffPage() {
       const supabase = createClient();
       const { error: err } = await supabase
         .from("profiles")
-        .update({ role: pendingChange.nextRole })
+        .update({
+          role: pendingChange.nextRole,
+          ...(pendingChange.member.role === null ? { is_active: true } : {}),
+        })
         .eq("id", pendingChange.member.id);
       if (err) throw err;
       setPendingChange(null);
@@ -113,12 +118,12 @@ export default function StaffPage() {
   return (
     <AppShell
       title="Staff & Role Management"
-      subtitle="Admin, Manager, Cashier, Waiter, Kitchen Staff, and Rider access powered by Supabase Auth & RLS"
+      subtitle="Manage staff accounts and access permissions"
       actions={
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} /> Add staff / rider
         </button>
@@ -142,7 +147,7 @@ export default function StaffPage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-black/[0.08] bg-[#F7F7F5]">
+            <thead className="border-b border-black/[0.08] bg-background">
               <tr>
                 <th className="px-4 py-3 font-semibold">Staff Name</th>
                 <th className="px-4 py-3 font-semibold">Email</th>
@@ -155,11 +160,12 @@ export default function StaffPage() {
               {staff.map((p) => (
                 <tr key={p.id}>
                   <td className="px-4 py-3 font-semibold">{p.full_name}</td>
-                  <td className="px-4 py-3 text-[#84817B]">{p.email || "—"}</td>
-                  <td className="px-4 py-3 text-[#84817B]">{p.phone || "—"}</td>
+                  <td className="px-4 py-3 text-ink-muted">{p.email || "—"}</td>
+                  <td className="px-4 py-3 text-ink-muted">{p.phone || "—"}</td>
                   <td className="px-4 py-3">
                     <select
-                      value={p.role}
+                      aria-label={`Role for ${p.full_name}`}
+                      value={p.role ?? ""}
                       onChange={(e) => {
                         const nextRole = e.target.value as StaffRole;
                         if (nextRole !== p.role) {
@@ -168,8 +174,9 @@ export default function StaffPage() {
                       }}
                       className="rounded-lg border border-black/[0.08] bg-white px-2 py-1 text-xs capitalize"
                     >
-                      {ROLES.map((r) => (
-                        <option key={r} value={r}>{r}</option>
+                      {p.role === null && <option value="" disabled>No role</option>}
+                      {STAFF_ROLES.map((r) => (
+                        <option key={r} value={r}>{getRoleDisplayLabel(r)}</option>
                       ))}
                     </select>
                   </td>
@@ -190,11 +197,10 @@ export default function StaffPage() {
       >
         {pendingChange && (
           <div className="space-y-4 text-[13px]">
-            <p className="text-[#595753]">
-              Change <strong>{pendingChange.member.full_name}</strong> from{" "}
-              <strong className="capitalize">{pendingChange.member.role}</strong> to{" "}
-              <strong className="capitalize">{pendingChange.nextRole}</strong>? This immediately
-              changes what they can access and approve.
+            <p className="text-ink-secondary">
+              {pendingChange.member.role === null
+                ? `Reactivate ${pendingChange.member.full_name} as ${getRoleDisplayLabel(pendingChange.nextRole)}?`
+                : `Change ${pendingChange.member.full_name} from ${getRoleDisplayLabel(pendingChange.member.role)} to ${getRoleDisplayLabel(pendingChange.nextRole)}?`}
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -208,7 +214,7 @@ export default function StaffPage() {
                 type="button"
                 disabled={busy}
                 onClick={confirmChangeRole}
-                className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+                className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
               >
                 {busy ? "Updating..." : "Confirm role change"}
               </button>
@@ -241,7 +247,7 @@ export default function StaffPage() {
                 onChange={(e) => setNewRole(e.target.value as StaffRole)}
                 className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 capitalize"
               >
-                {ROLES.map((r) => (
+                {STAFF_ROLES.map((r) => (
                   <option key={r} value={r}>
                     {r}
                   </option>
@@ -307,7 +313,7 @@ export default function StaffPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {busy ? "Creating..." : "Create login"}
             </button>

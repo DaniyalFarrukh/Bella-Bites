@@ -143,22 +143,22 @@ export default function SettingsPage() {
             />
             Allow negative stock deduction (not recommended — keep unchecked to block shortages)
           </label>
-          <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-[#C9331A] px-5 py-2.5 text-sm font-semibold text-white">
+          <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white">
             <Save className="h-4 w-4" /> Save Settings
           </button>
         </form>
 
         <div className="space-y-4 rounded-2xl border border-black/[0.08] bg-white p-5 text-xs">
-          <div className="flex items-center gap-2 font-semibold text-[#181817]">
-            <ShieldCheck className="h-4 w-4 text-[#181817]" />
+          <div className="flex items-center gap-2 font-semibold text-foreground">
+            <ShieldCheck className="h-4 w-4 text-foreground" />
             Payment Verification Status
           </div>
-          <p className="text-[#595753]">
+          <p className="text-ink-secondary">
             <strong>Mode:</strong> Manual Verification Active. Official Easypaisa and JazzCash APIs are not connected.
           </p>
-          <p className="text-[#595753]">
+          <p className="text-ink-secondary">
             When official merchant credentials become available, implement the adapter interface in{" "}
-            <code className="rounded bg-[#F7F7F5] px-1 py-0.5 font-mono text-[11px]">src/lib/payments/gateway.ts</code>{" "}
+            <code className="rounded bg-background px-1 py-0.5 font-mono text-[11px]">src/lib/payments/gateway.ts</code>{" "}
             and add server-side environment variables documented in <code className="font-mono">.env.example</code>.
           </p>
         </div>
@@ -170,7 +170,7 @@ export default function SettingsPage() {
         onClose={() => setConfirmNegOpen(false)}
       >
         <div className="space-y-4 text-[13px]">
-          <p className="text-[#595753]">
+          <p className="text-ink-secondary">
             Enabling negative stock lets kitchen staff prepare orders even when ingredients are out
             of stock in the system. Are you sure you want to enable this?
           </p>
@@ -188,7 +188,7 @@ export default function SettingsPage() {
                 setForm({ ...form, allow_negative_stock: true });
                 setConfirmNegOpen(false);
               }}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912]"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover"
             >
               Yes, allow negative stock
             </button>

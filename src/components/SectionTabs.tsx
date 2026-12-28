@@ -37,8 +37,8 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
             href={tab.href}
             className={`-mb-px border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition-colors ${
               active
-                ? "border-[#C9331A] text-[#181817]"
-                : "border-transparent text-[#84817B] hover:text-[#181817]"
+                ? "border-brand text-foreground"
+                : "border-transparent text-ink-muted hover:text-foreground"
             }`}
           >
             {tab.label}

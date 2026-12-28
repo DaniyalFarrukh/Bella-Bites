@@ -102,7 +102,7 @@ export default function SuppliersPage() {
       title="Suppliers Directory"
       subtitle="Manage Bella Bite vendors, poultry farms, dairy, and wholesale contacts"
       actions={
-        <button type="button" onClick={openCreate} className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white">
+        <button type="button" onClick={openCreate} className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white">
           <Plus className="h-4 w-4" /> Add Supplier
         </button>
       }
@@ -117,28 +117,28 @@ export default function SuppliersPage() {
           {suppliers.map((s) => (
             <div key={s.id} className="rounded-2xl border border-black/[0.08] bg-white p-5 text-xs">
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-sm font-semibold text-[#181817]">{s.name}</h3>
+                <h3 className="text-sm font-semibold text-foreground">{s.name}</h3>
                 <button
                   type="button"
                   onClick={() => openEdit(s)}
-                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.1] px-2 text-[11px] font-medium text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817]"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.1] px-2 text-[11px] font-medium text-ink-secondary hover:bg-subtle hover:text-foreground"
                 >
                   <Pencil className="h-3 w-3" /> Edit
                 </button>
               </div>
-              <p className="mt-1.5 text-[#84817B]"><strong>Contact:</strong> {s.contact_person || "—"}</p>
-              <p className="mt-0.5 text-[#84817B]">
+              <p className="mt-1.5 text-ink-muted"><strong>Contact:</strong> {s.contact_person || "—"}</p>
+              <p className="mt-0.5 text-ink-muted">
                 <strong>Phone:</strong>{" "}
                 <a
                   href={`tel:${s.phone.replace(/\s+/g, "")}`}
-                  className="inline-flex items-center gap-1 text-[#C9331A] hover:underline"
+                  className="inline-flex items-center gap-1 text-brand hover:underline"
                 >
                   <Phone className="h-3 w-3" />
                   {s.phone}
                 </a>
               </p>
-              <p className="mt-0.5 text-[#84817B]"><strong>Address:</strong> {s.address || "—"}</p>
-              {s.notes && <p className="mt-2 rounded-lg bg-[#F7F7F5] p-2 text-[11px] text-[#595753]">{s.notes}</p>}
+              <p className="mt-0.5 text-ink-muted"><strong>Address:</strong> {s.address || "—"}</p>
+              {s.notes && <p className="mt-2 rounded-lg bg-background p-2 text-[11px] text-ink-secondary">{s.notes}</p>}
             </div>
           ))}
         </div>
@@ -170,7 +170,7 @@ export default function SuppliersPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setAddOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" disabled={submitting} className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white disabled:opacity-50">{submitting ? "Saving..." : "Save Supplier"}</button>
+            <button type="submit" disabled={submitting} className="rounded-xl bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50">{submitting ? "Saving..." : "Save Supplier"}</button>
           </div>
         </form>
       </Modal>

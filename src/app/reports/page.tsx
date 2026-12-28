@@ -169,7 +169,7 @@ export default function ReportsPage() {
         <button
           type="button"
           onClick={exportCurrentTab}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white"
         >
           <Download className="h-3.5 w-3.5" /> Export {tab.toUpperCase()} CSV
         </button>
@@ -186,7 +186,7 @@ export default function ReportsPage() {
               type="button"
               onClick={() => setTab(t)}
               className={`rounded-xl px-4 py-2 text-xs font-semibold capitalize ${
-                tab === t ? "bg-[#C9331A] text-white" : "border border-black/[0.08] bg-white text-[#181817]"
+                tab === t ? "bg-brand text-white" : "border border-black/[0.08] bg-white text-foreground"
               }`}
             >
               {t} Report
@@ -197,7 +197,7 @@ export default function ReportsPage() {
           value={range}
           onChange={(e) => setRange(e.target.value as DateRangeKey)}
           aria-label="Report date range"
-          className="h-9 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-medium text-[#181817]"
+          className="h-9 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-medium text-foreground"
         >
           <option value="today">Today</option>
           <option value="7days">Last 7 days</option>
@@ -228,7 +228,7 @@ export default function ReportsPage() {
 
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                  <h2 className="mb-3 text-sm font-semibold text-foreground">
                     Sales by order type
                   </h2>
                   <div className="divide-y divide-black/[0.06] text-[13px]">
@@ -242,12 +242,12 @@ export default function ReportsPage() {
                       return (
                         <div key={t.key} className="flex items-center justify-between py-2.5">
                           <div>
-                            <span className="font-medium text-[#181817]">{t.label}</span>
-                            <span className="ml-2 text-xs text-[#84817B]">
+                            <span className="font-medium text-foreground">{t.label}</span>
+                            <span className="ml-2 text-xs text-ink-muted">
                               {group.length} order{group.length === 1 ? "" : "s"}
                             </span>
                           </div>
-                          <span className="font-semibold tabular-nums text-[#181817]">
+                          <span className="font-semibold tabular-nums text-foreground">
                             {formatPKR(total)}
                           </span>
                         </div>
@@ -257,7 +257,7 @@ export default function ReportsPage() {
                 </div>
 
                 <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
-                  <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                  <h2 className="mb-3 text-sm font-semibold text-foreground">
                     Sales by order source
                   </h2>
                   <div className="divide-y divide-black/[0.06] text-[13px]">
@@ -272,12 +272,12 @@ export default function ReportsPage() {
                       return (
                         <div key={src.key} className="flex items-center justify-between py-2.5">
                           <div>
-                            <span className="font-medium text-[#181817]">{src.label}</span>
-                            <span className="ml-2 text-xs text-[#84817B]">
+                            <span className="font-medium text-foreground">{src.label}</span>
+                            <span className="ml-2 text-xs text-ink-muted">
                               {group.length} order{group.length === 1 ? "" : "s"}
                             </span>
                           </div>
-                          <span className="font-semibold tabular-nums text-[#181817]">
+                          <span className="font-semibold tabular-nums text-foreground">
                             {formatPKR(total)}
                           </span>
                         </div>
@@ -288,20 +288,20 @@ export default function ReportsPage() {
               </div>
 
               <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
-                <h2 className="mb-3 text-sm font-semibold text-[#181817]">
+                <h2 className="mb-3 text-sm font-semibold text-foreground">
                   Top-selling items
                 </h2>
                 {topItems.length === 0 ? (
-                  <p className="text-xs text-[#84817B]">No item sales in this date range.</p>
+                  <p className="text-xs text-ink-muted">No item sales in this date range.</p>
                 ) : (
                   <div className="divide-y divide-black/[0.06] text-[13px]">
                     {topItems.map((it) => (
                       <div key={it.name} className="flex items-center justify-between py-2.5">
                         <div>
-                          <span className="font-medium text-[#181817]">{it.name}</span>
-                          <span className="ml-2 text-xs text-[#84817B]">{it.qty} sold</span>
+                          <span className="font-medium text-foreground">{it.name}</span>
+                          <span className="ml-2 text-xs text-ink-muted">{it.qty} sold</span>
                         </div>
-                        <span className="font-semibold tabular-nums text-[#181817]">
+                        <span className="font-semibold tabular-nums text-foreground">
                           {formatPKR(it.revenue)}
                         </span>
                       </div>
@@ -326,7 +326,7 @@ export default function ReportsPage() {
           {tab === "inventory" && (
             <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
               <table className="w-full text-left text-xs">
-                <thead className="border-b border-black/[0.08] bg-[#F7F7F5]">
+                <thead className="border-b border-black/[0.08] bg-background">
                   <tr>
                     <th className="px-4 py-3 font-semibold">Ingredient</th>
                     <th className="px-4 py-3 font-semibold">Category</th>
@@ -339,7 +339,7 @@ export default function ReportsPage() {
                   {ingredients.map((i) => (
                     <tr key={i.id}>
                       <td className="px-4 py-2.5 font-semibold">{i.name}</td>
-                      <td className="px-4 py-2.5 text-[#84817B]">{i.category}</td>
+                      <td className="px-4 py-2.5 text-ink-muted">{i.category}</td>
                       <td className="px-4 py-2.5 text-right">{Number(i.current_quantity)} {i.base_unit_code}</td>
                       <td className="px-4 py-2.5 text-right">{Number(i.minimum_stock_level)} {i.base_unit_code}</td>
                       <td className="px-4 py-2.5 text-right font-semibold">{formatPKR(Number(i.current_quantity) * Number(i.cost_per_base_unit))}</td>
@@ -379,10 +379,10 @@ function SummaryBox({
       ? "text-amber-800"
       : accent === "rose"
       ? "text-rose-800"
-      : "text-[#181817]";
+      : "text-foreground";
   return (
     <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
-      <div className="text-xs font-semibold text-[#84817B]">{label}</div>
+      <div className="text-xs font-semibold text-ink-muted">{label}</div>
       <div className={`mt-2 text-2xl font-semibold ${color}`}>{value}</div>
     </div>
   );

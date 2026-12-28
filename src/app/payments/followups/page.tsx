@@ -88,12 +88,12 @@ export default function PaymentFollowupsPage() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-sm font-semibold text-[#C9331A]">
+                      <span className="text-sm font-semibold text-brand">
                         Order #{f.orders?.order_number || "—"}
                       </span>
                       <StatusBadge status={f.status} />
                     </div>
-                    <p className="mt-1 text-[#84817B]">
+                    <p className="mt-1 text-ink-muted">
                       <strong>Contact:</strong> {f.contact_name || "Customer"} ({f.contact_phone || "No phone"}) • Next follow-up: {f.next_followup_date || "Today"}
                     </p>
                   </div>
@@ -101,7 +101,7 @@ export default function PaymentFollowupsPage() {
                     <button
                       type="button"
                       onClick={() => copyMessage(message)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-[#F7F7F5] px-2.5 py-1.5 font-semibold text-[#181817]"
+                      className="inline-flex items-center gap-1 rounded-lg border border-black/[0.08] bg-background px-2.5 py-1.5 font-semibold text-foreground"
                     >
                       <Copy className="h-3.5 w-3.5" /> Copy Message
                     </button>
@@ -127,7 +127,7 @@ export default function PaymentFollowupsPage() {
                         <button
                           type="button"
                           onClick={() => updateStatus(f.id, "resolved")}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#C9331A] px-2.5 py-1.5 font-semibold text-white"
+                          className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1.5 font-semibold text-white"
                         >
                           <CheckCircle2 className="h-3 w-3" /> Resolve
                         </button>
@@ -135,7 +135,7 @@ export default function PaymentFollowupsPage() {
                     )}
                   </div>
                 </div>
-                <div className="mt-3 rounded-xl border border-[#ECEBE7] bg-[#F7F7F5] p-3 font-medium text-[#181817]">
+                <div className="mt-3 rounded-xl border border-subtle bg-background p-3 font-medium text-foreground">
                   {message}
                 </div>
               </div>

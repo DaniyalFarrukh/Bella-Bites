@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { canCreateOrders, isStaffRole } from "@/lib/auth/permissions";
 import type {
   Addon,
   Deal,
@@ -212,7 +213,8 @@ async function runSyncLoop(): Promise<{
     .maybeSingle();
   if (
     !prof?.is_active ||
-    !["admin", "manager", "cashier", "waiter"].includes(String(prof.role || ""))
+    !isStaffRole(prof.role) ||
+    !canCreateOrders(prof.role)
   ) {
     return { syncedCount: 0, failedCount: 0, remainingCount: queue.length };
   }

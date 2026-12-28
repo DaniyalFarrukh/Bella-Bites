@@ -142,7 +142,7 @@ export function OfflineSyncBar() {
           )}
 
           {queue.length === 0 ? (
-            <p className="py-6 text-center text-[#84817B]">
+            <p className="py-6 text-center text-ink-muted">
               All orders are synced with the server.
             </p>
           ) : (
@@ -151,10 +151,10 @@ export function OfflineSyncBar() {
                 <div key={entry.id} className="space-y-1.5 p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#181817]">
+                      <div className="font-semibold text-foreground">
                         #{entry.payload.orderNumber} · {entry.payload.customerName}
                       </div>
-                      <div className="text-[12px] text-[#84817B]">
+                      <div className="text-[12px] text-ink-muted">
                         {entry.payload.orderType.replace("_", "-")} ·{" "}
                         {formatPKR(entry.payload.totalAmount)} ·{" "}
                         {new Date(entry.createdAt).toLocaleTimeString("en-PK", {
@@ -188,7 +188,7 @@ export function OfflineSyncBar() {
                     <button
                       type="button"
                       onClick={() => printOfflineKot(entry.payload)}
-                      className="inline-flex h-7 items-center gap-1 rounded-md border border-black/[0.1] px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                      className="inline-flex h-7 items-center gap-1 rounded-md border border-black/[0.1] px-2.5 text-[12px] font-medium text-foreground hover:bg-background"
                     >
                       <Printer className="h-3 w-3" /> Print KOT
                     </button>
@@ -199,7 +199,7 @@ export function OfflineSyncBar() {
                           resetEntryForRetry(entry.id);
                           runSync();
                         }}
-                        className="inline-flex h-7 items-center gap-1 rounded-md border border-black/[0.1] px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F7F7F5]"
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-black/[0.1] px-2.5 text-[12px] font-medium text-foreground hover:bg-background"
                       >
                         <RefreshCw className="h-3 w-3" /> Retry
                       </button>
@@ -233,7 +233,7 @@ export function OfflineSyncBar() {
                 type="button"
                 disabled={syncing}
                 onClick={runSync}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-60"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-60"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
                 Sync now

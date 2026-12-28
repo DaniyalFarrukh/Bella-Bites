@@ -145,7 +145,7 @@ export default function PaymentsPage() {
       setError(
         e instanceof Error
           ? e.message
-          : "Only Manager or Admin can confirm payments."
+          : "Only admins can confirm payments."
       );
     }
   };
@@ -224,7 +224,7 @@ export default function PaymentsPage() {
         <button
           type="button"
           onClick={exportCsv}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
         >
           <Download className="h-3.5 w-3.5" strokeWidth={1.6} /> Export CSV
         </button>
@@ -252,21 +252,21 @@ export default function PaymentsPage() {
       {/* One slim summary row */}
       <div className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-y border-black/[0.08] py-2.5 text-[13px]">
         <div>
-          <span className="text-[#84817B]">Pending Easypaisa: </span>
-          <span className="font-semibold tabular-nums text-[#181817]">
+          <span className="text-ink-muted">Pending Easypaisa: </span>
+          <span className="font-semibold tabular-nums text-foreground">
             {pendingEP.length} ({formatPKR(pendingEP.reduce((s, p) => s + Number(p.amount), 0))})
           </span>
         </div>
         <div>
-          <span className="text-[#84817B]">Pending JazzCash: </span>
-          <span className="font-semibold tabular-nums text-[#181817]">
+          <span className="text-ink-muted">Pending JazzCash: </span>
+          <span className="font-semibold tabular-nums text-foreground">
             {pendingJC.length} ({formatPKR(pendingJC.reduce((s, p) => s + Number(p.amount), 0))})
           </span>
         </div>
         {(pendingCard.length > 0 || pendingBank.length > 0) && (
           <div>
-            <span className="text-[#84817B]">Pending Card / Bank: </span>
-            <span className="font-semibold tabular-nums text-[#181817]">
+            <span className="text-ink-muted">Pending Card / Bank: </span>
+            <span className="font-semibold tabular-nums text-foreground">
               {pendingCard.length + pendingBank.length} (
               {formatPKR(
                 [...pendingCard, ...pendingBank].reduce((s, p) => s + Number(p.amount), 0)
@@ -276,7 +276,7 @@ export default function PaymentsPage() {
           </div>
         )}
         <div>
-          <span className="text-[#84817B]">Verified received: </span>
+          <span className="text-ink-muted">Verified received: </span>
           <span className="font-semibold tabular-nums text-emerald-700">
             {formatPKR(verifiedSum)}
           </span>
@@ -291,12 +291,12 @@ export default function PaymentsPage() {
             onClick={() => setViewTab("pending")}
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
               viewTab === "pending"
-                ? "bg-[#181817] text-white"
-                : "text-[#595753] hover:bg-[#ECEBE7]"
+                ? "bg-foreground text-white"
+                : "text-ink-secondary hover:bg-subtle"
             }`}
           >
             Pending
-            <span className={viewTab === "pending" ? "text-white/75" : "text-[#84817B]"}>
+            <span className={viewTab === "pending" ? "text-white/75" : "text-ink-muted"}>
               {pendingPayments.length}
             </span>
           </button>
@@ -305,12 +305,12 @@ export default function PaymentsPage() {
             onClick={() => setViewTab("all")}
             className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
               viewTab === "all"
-                ? "bg-[#181817] text-white"
-                : "text-[#595753] hover:bg-[#ECEBE7]"
+                ? "bg-foreground text-white"
+                : "text-ink-secondary hover:bg-subtle"
             }`}
           >
             All
-            <span className={viewTab === "all" ? "text-white/75" : "text-[#84817B]"}>
+            <span className={viewTab === "all" ? "text-white/75" : "text-ink-muted"}>
               {payments.length}
             </span>
           </button>
@@ -323,7 +323,7 @@ export default function PaymentsPage() {
               setOrderTypeFilter(e.target.value as "all" | "delivery" | "dine_in" | "takeaway")
             }
             aria-label="Filter by order type"
-            className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817]"
+            className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-foreground"
           >
             <option value="all">All order types</option>
             <option value="delivery">Delivery</option>
@@ -334,7 +334,7 @@ export default function PaymentsPage() {
             value={methodFilter}
             onChange={(e) => setMethodFilter(e.target.value as "all" | PaymentMethod)}
             aria-label="Filter by payment method"
-            className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817]"
+            className="h-9 rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-foreground"
           >
             <option value="all">All methods</option>
             <option value="easypaisa">Easypaisa</option>
@@ -361,7 +361,7 @@ export default function PaymentsPage() {
         <div className="bg-white">
           <div className="overflow-x-auto md:overflow-visible">
             <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-black/[0.08] text-[12px] font-medium text-[#84817B]">
+              <thead className="border-b border-black/[0.08] text-[12px] font-medium text-ink-muted">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Order / Customer</th>
                   <th className="px-4 py-2.5 font-medium">Method</th>
@@ -379,24 +379,24 @@ export default function PaymentsPage() {
                       <td className="px-4 py-3">
                         <Link
                           href={`/orders/${p.order_id}`}
-                          className="font-medium text-[#181817] hover:text-[#C9331A]"
+                          className="font-medium text-foreground hover:text-brand"
                         >
                           #{p.orders?.order_number || p.order_id.slice(0, 6)} ·{" "}
                           {p.orders?.customer_name || p.sender_account_name || "Customer"}
                         </Link>
                         {(p.orders?.customer_phone || p.sender_phone) && (
-                          <div className="mt-0.5 text-[12px] text-[#84817B]">
+                          <div className="mt-0.5 text-[12px] text-ink-muted">
                             {p.orders?.customer_phone || p.sender_phone}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-[#181817]">
+                      <td className="px-4 py-3 text-foreground">
                         {METHOD_LABELS[p.payment_method] || p.payment_method}
                       </td>
-                      <td className="px-4 py-3 font-mono text-[12px] text-[#595753]">
+                      <td className="px-4 py-3 font-mono text-[12px] text-ink-secondary">
                         {p.transaction_reference || "—"}
                       </td>
-                      <td className="px-4 py-3 text-right font-medium tabular-nums text-[#181817]">
+                      <td className="px-4 py-3 text-right font-medium tabular-nums text-foreground">
                         {formatPKR(p.amount)}
                       </td>
                       <td className="px-4 py-3">
@@ -410,7 +410,7 @@ export default function PaymentsPage() {
                               onClick={() =>
                                 setConfirmAction({ payment: p, newStatus: "verified" })
                               }
-                              className="inline-flex h-8 items-center rounded-lg bg-[#C9331A] px-3 text-[12px] font-medium text-white hover:bg-[#AE2912]"
+                              className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-[12px] font-medium text-white hover:bg-brand-hover"
                             >
                               Payment received
                             </button>
@@ -422,7 +422,7 @@ export default function PaymentsPage() {
                                 type="button"
                                 onClick={() => setOpenMenuId(isMenuOpen ? null : p.id)}
                                 aria-label="More payment actions"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#595753] hover:bg-[#F1F0EC]"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink-secondary hover:bg-subtle"
                               >
                                 <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
                               </button>
@@ -438,7 +438,7 @@ export default function PaymentsPage() {
                                       setOpenMenuId(null);
                                       setConfirmAction({ payment: p, newStatus: "failed" });
                                     }}
-                                    className="flex h-10 w-full items-center gap-2 px-3 text-[13px] text-rose-700 hover:bg-[#F7F7F5]"
+                                    className="flex h-10 w-full items-center gap-2 px-3 text-[13px] text-rose-700 hover:bg-background"
                                   >
                                     <XCircle className="h-4 w-4" strokeWidth={1.6} />
                                     Not received
@@ -448,7 +448,7 @@ export default function PaymentsPage() {
                             </div>
                           </div>
                         ) : (
-                          <span className="text-[12px] text-[#84817B]">—</span>
+                          <span className="text-[12px] text-ink-muted">—</span>
                         )}
                       </td>
                     </tr>
@@ -472,7 +472,7 @@ export default function PaymentsPage() {
       >
         {confirmAction && (
           <div className="space-y-4 text-[13px]">
-            <p className="text-[#595753]">
+            <p className="text-ink-secondary">
               {confirmAction.newStatus === "verified" ? (
                 <>
                   Only confirm if you see{" "}
@@ -503,7 +503,7 @@ export default function PaymentsPage() {
                 onClick={executeVerifyPayment}
                 className={`h-9 rounded-lg px-4 font-medium text-white ${
                   confirmAction.newStatus === "verified"
-                    ? "bg-[#C9331A] hover:bg-[#AE2912]"
+                    ? "bg-brand hover:bg-brand-hover"
                     : "bg-rose-700 hover:bg-rose-800"
                 }`}
               >

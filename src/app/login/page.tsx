@@ -1,8 +1,15 @@
 "use client";
 
 import React, { Suspense, useState } from "react";
+import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, Loader2, MapPin, Phone } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
+import type { StaffRole } from "@/types/database";
+import { RoleDropdown } from "./RoleDropdown";
+
+const fieldClassName =
+  "h-12 w-full rounded-lg border border-field-border bg-surface px-3.5 text-base outline-none transition-colors focus:border-brand focus:ring-2 focus:ring-brand-border";
+const labelClassName = "mb-2 block text-sm font-medium";
 
 function LoginForm() {
   const searchParams = useSearchParams();
@@ -13,6 +20,7 @@ function LoginForm() {
       : "/";
   const disabledParam = searchParams.get("error") === "disabled";
 
+  const [role, setRole] = useState<StaffRole | "">("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -24,6 +32,11 @@ function LoginForm() {
     if (e) e.preventDefault();
     setError(null);
 
+    if (!role) {
+      setError("Select your staff role.");
+      return;
+    }
+
     if (!email.trim() || !password) {
       setError("Please enter both your email and password.");
       return;
@@ -34,7 +47,7 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password }),
+        body: JSON.stringify({ email: email.trim(), password, role }),
         credentials: "same-origin",
       });
 
@@ -56,51 +69,54 @@ function LoginForm() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F7F7F5] px-4 py-12">
-      <div className="w-full max-w-[400px]">
-        {/* Brand Header */}
-        <div className="mb-8 flex flex-col items-center text-center">
-          <div className="mb-4 inline-flex items-center justify-center overflow-hidden rounded-2xl bg-[#2E486B] px-4 py-2.5 shadow-sm ring-1 ring-black/[0.08]">
-            <img
-              src="/kodnod-logo.png"
-              alt="KODNOD Digital Systems"
-              className="h-10 w-auto object-contain"
-            />
-          </div>
-          <h1 className="text-[24px] font-bold tracking-tight text-[#181817]">
-            KodDine
-          </h1>
-          <div className="mt-1.5 inline-flex items-center gap-2 text-[13px] font-medium text-[#595753]">
-            <img
-              src="/bella-bite-logo.png"
-              alt="Bella Bite"
-              className="h-5 w-5 rounded-full bg-white object-contain ring-1 ring-black/[0.1]"
-            />
-            <span>Bella Bite · by <span className="font-semibold text-[#C9331A]">KODNOD</span></span>
-          </div>
+    <main className="flex min-h-dvh flex-col bg-background text-foreground lg:grid lg:grid-cols-2">
+      <header className="bg-[#324a6e] px-6 py-5 text-white sm:px-10 lg:flex lg:flex-col lg:justify-between lg:bg-[linear-gradient(180deg,#324a6e_7rem,var(--bb-sidebar-mid)_42%)] lg:p-10 xl:p-14">
+        <div className="mx-auto flex max-w-[480px] items-center gap-3.5 lg:mx-0">
+          <Image
+            src="/kodnod-logo.png"
+            width={332}
+            height={88}
+            alt="KODNOD Digital Systems"
+            unoptimized
+            className="h-8 w-auto lg:h-12"
+          />
+          <p className="border-l border-white/20 pl-3.5 text-xl font-semibold tracking-tight lg:hidden">Kodine</p>
         </div>
 
-        {/* Sign-in Card */}
-        <div className="rounded-2xl border border-black/[0.08] bg-white p-7 shadow-sm">
-          <h2 className="text-[16px] font-semibold text-[#181817]">
-            Staff sign in
-          </h2>
-          <p className="mt-1 text-[13px] text-[#84817B]">
-            Enter your restaurant account credentials
+        <div className="hidden py-12 lg:block">
+          <h2 className="text-[clamp(3.75rem,5.4vw,6rem)] leading-none font-bold tracking-[-0.045em]">Kodine</h2>
+          <p className="mt-5 max-w-[26ch] text-xl leading-relaxed text-slate-300 xl:text-2xl">
+            Run your whole restaurant from one screen.
           </p>
+        </div>
+
+        <ul className="hidden grid-cols-3 gap-3 text-sm text-slate-200 lg:grid xl:gap-4 xl:text-base">
+          <li className="border-t-2 border-sky-200/90 pt-3">Dine-in orders</li>
+          <li className="border-t-2 border-sky-200/90 pt-3">Delivery and riders</li>
+          <li className="border-t-2 border-sky-200/90 pt-3">Inventory</li>
+        </ul>
+      </header>
+
+      <section aria-labelledby="sign-in-title" className="flex flex-1 items-center justify-center px-4 py-6 sm:px-10 lg:px-12 lg:py-10">
+        <div className="w-full max-w-[480px] rounded-2xl border border-divider bg-surface p-6 sm:p-10">
+          <h1 id="sign-in-title" className="text-3xl leading-tight font-bold tracking-[-0.035em] sm:text-4xl">
+            Sign in
+          </h1>
+          <p className="mt-2 text-sm text-ink-secondary sm:text-base">Use your Bella Bite staff account.</p>
 
           {error && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-800">
+            <div role="alert" className="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-800">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" strokeWidth={1.6} />
               <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <form onSubmit={handleSubmit} className="mt-7 space-y-5 sm:mt-8">
+            <RoleDropdown value={role} onChange={setRole} />
             <div>
               <label
                 htmlFor="email"
-                className="mb-1.5 block text-[12px] font-medium text-[#181817]"
+                className={labelClassName}
               >
                 Email
               </label>
@@ -108,19 +124,18 @@ function LoginForm() {
                 id="email"
                 name="email"
                 type="email"
-                autoComplete="email"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@bellabite.pk"
-                className="h-10 w-full rounded-lg border border-black/[0.12] bg-white px-3 text-[13px] text-[#181817] outline-none transition-colors placeholder:text-[#A4A19B] focus:border-[#C9331A] focus:ring-2 focus:ring-[#C9331A]/15"
+                className={fieldClassName}
               />
             </div>
 
             <div>
               <label
                 htmlFor="password"
-                className="mb-1.5 block text-[12px] font-medium text-[#181817]"
+                className={labelClassName}
               >
                 Password
               </label>
@@ -132,41 +147,29 @@ function LoginForm() {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="h-10 w-full rounded-lg border border-black/[0.12] bg-white px-3 text-[13px] text-[#181817] outline-none transition-colors placeholder:text-[#A4A19B] focus:border-[#C9331A] focus:ring-2 focus:ring-[#C9331A]/15"
+                className={fieldClassName}
               />
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912] disabled:opacity-60"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" strokeWidth={1.6} />}
               {loading ? "Signing in" : "Sign in"}
             </button>
           </form>
+          <p className="mt-5 text-center text-sm text-ink-secondary">Forgot your password? Contact your admin.</p>
         </div>
-
-        {/* Restaurant Footer */}
-        <div className="mt-6 flex flex-col items-center gap-1.5 text-center text-[12px] text-[#84817B]">
-          <div className="flex items-center gap-1.5">
-            <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} />
-            Mall of Mansehra, Near Shell Pump, Pakhwal Chowk
-          </div>
-          <div className="flex items-center gap-1.5 tabular-nums">
-            <Phone className="h-3.5 w-3.5" strokeWidth={1.5} />
-            +92-329-8698197 / 0997-441152
-          </div>
-        </div>
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F7F7F5]" />}>
+    <Suspense fallback={<div className="min-h-dvh bg-background" />}>
       <LoginForm />
     </Suspense>
   );

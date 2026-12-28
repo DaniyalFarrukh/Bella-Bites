@@ -1,7 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { canAccessRoute, getDefaultRouteForRole } from "@/lib/auth/permissions";
-import type { StaffRole } from "@/types/database";
+import { canAccessRoute, getDefaultRouteForRole, isStaffRole } from "@/lib/auth/permissions";
 import { getSupabaseEnv } from "./config";
 
 export async function updateSession(request: NextRequest) {
@@ -55,16 +54,18 @@ export async function updateSession(request: NextRequest) {
       .maybeSingle();
 
     const isActive = Boolean(profileRow?.is_active);
-    const role = (profileRow?.role as StaffRole | undefined) || null;
+    const role = profileRow?.role;
 
     // Deactivated or unprovisioned accounts are signed out and blocked server-side
-    if (!isActive || !role) {
-      await supabase.auth.signOut();
+    if (!isActive || !isStaffRole(role)) {
+      await supabase.auth.signOut({ scope: "local" });
       if (!isAuthPage) {
         const redirectUrl = request.nextUrl.clone();
         redirectUrl.pathname = "/login";
         redirectUrl.searchParams.set("error", "disabled");
-        return NextResponse.redirect(redirectUrl);
+        const redirect = NextResponse.redirect(redirectUrl);
+        supabaseResponse.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+        return redirect;
       }
       return supabaseResponse;
     }

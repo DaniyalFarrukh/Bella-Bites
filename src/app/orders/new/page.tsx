@@ -540,8 +540,8 @@ function CreateOrderContent() {
       <div className="shrink-0 space-y-2.5 border-b border-black/[0.06] p-4">
         <div className="flex items-center justify-between">
           <div>
-            <div className="text-[15px] font-semibold text-[#18181B]">Purchase Items</div>
-            <div className="text-[11px] text-[#71717A]">
+            <div className="text-[15px] font-semibold text-foreground">Purchase Items</div>
+            <div className="text-[11px] text-ink-muted">
               {totalItemCount} item{totalItemCount === 1 ? "" : "s"} in cart
             </div>
           </div>
@@ -550,7 +550,7 @@ function CreateOrderContent() {
               type="button"
               onClick={() => setMobileCartOpen(false)}
               aria-label="Close order panel"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#52525B] hover:bg-[#EFF1F5]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-full text-ink-secondary hover:bg-subtle"
             >
               <X className="h-4 w-4" />
             </button>
@@ -558,7 +558,7 @@ function CreateOrderContent() {
         </div>
 
         {/* Blink-style segmented order type pills */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[#EFF1F5] p-1">
+        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-subtle p-1">
           {([
             { value: "dine_in", label: "Dine-in" },
             { value: "takeaway", label: "Takeaway" },
@@ -570,8 +570,8 @@ function CreateOrderContent() {
               onClick={() => setOrderType(value)}
               className={`h-8 rounded-lg text-[12px] font-medium transition-colors ${
                 orderType === value
-                  ? "bg-[#C9331A] text-white shadow-sm"
-                  : "text-[#52525B] hover:text-[#18181B]"
+                  ? "bg-brand text-white shadow-sm"
+                  : "text-ink-secondary hover:text-foreground"
               }`}
             >
               {label}
@@ -584,7 +584,7 @@ function CreateOrderContent() {
           value={orderSource}
           onChange={(e) => setOrderSource(e.target.value as OrderSource)}
           aria-label="Order source"
-          className="h-8 w-full rounded-lg border border-black/[0.08] bg-[#F5F6F9] px-2.5 text-[12px] font-medium text-[#52525B] outline-none focus:border-[#C9331A]"
+          className="h-8 w-full rounded-lg border border-black/[0.08] bg-background px-2.5 text-[12px] font-medium text-ink-secondary outline-none focus:border-brand"
         >
           <option value="walk_in">Source: Walk-in / Counter</option>
           <option value="phone">Source: Phone call</option>
@@ -598,7 +598,7 @@ function CreateOrderContent() {
             value={tableId}
             onChange={(e) => setTableId(e.target.value)}
             aria-label="Select table"
-            className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-[13px] outline-none focus:border-[#C9331A]"
+            className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-[13px] outline-none focus:border-brand"
           >
             <option value="">Select table...</option>
             {tables.map((t) => (
@@ -616,26 +616,26 @@ function CreateOrderContent() {
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Customer name *"
-                className="h-9 rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-[#C9331A]"
+                className="h-9 rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-brand"
               />
               <input
                 value={customerPhone}
                 onChange={(e) => handlePhoneAutofill(e.target.value)}
                 placeholder="Phone *"
-                className="h-9 rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-[#C9331A]"
+                className="h-9 rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-brand"
               />
             </div>
             <input
               value={deliveryAddress}
               onChange={(e) => setDeliveryAddress(e.target.value)}
               placeholder="Delivery address *"
-              className="h-9 w-full rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-[#C9331A]"
+              className="h-9 w-full rounded-lg border border-black/[0.1] px-2.5 text-[13px] outline-none focus:border-brand"
             />
             <input
               value={deliveryInstructions}
               onChange={(e) => setDeliveryInstructions(e.target.value)}
               placeholder="Delivery note (optional)"
-              className="h-9 w-full rounded-lg border border-black/[0.08] px-2.5 text-[12px] outline-none focus:border-[#C9331A]"
+              className="h-9 w-full rounded-lg border border-black/[0.08] px-2.5 text-[12px] outline-none focus:border-brand"
             />
           </div>
         )}
@@ -644,7 +644,7 @@ function CreateOrderContent() {
       {/* Middle scrollable item list */}
       <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-2.5">
         {cart.length === 0 ? (
-          <p className="py-10 text-center text-[13px] text-[#84817B]">
+          <p className="py-10 text-center text-[13px] text-ink-muted">
             Tap a menu item to add it.
           </p>
         ) : (
@@ -653,11 +653,11 @@ function CreateOrderContent() {
               <div key={line.key} className="py-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="truncate text-[13px] font-medium text-[#181817]">
+                    <div className="truncate text-[13px] font-medium text-foreground">
                       {line.menuItem.name}
                       {line.variant ? ` · ${line.variant.name}` : ""}
                     </div>
-                    <div className="text-[12px] tabular-nums text-[#84817B]">
+                    <div className="text-[12px] tabular-nums text-ink-muted">
                       {formatPKR(line.variant ? line.variant.price : line.menuItem.base_price)}
                     </div>
                   </div>
@@ -666,18 +666,18 @@ function CreateOrderContent() {
                       type="button"
                       onClick={() => updateQty(line.key, -1)}
                       aria-label="Decrease quantity"
-                      className="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white text-[#52525B] hover:bg-[#EFF1F5]"
+                      className="flex h-7 w-7 items-center justify-center rounded-full border border-black/[0.12] bg-white text-ink-secondary hover:bg-subtle"
                     >
                       <Minus className="h-3 w-3" />
                     </button>
-                    <span className="w-5 text-center text-[13px] font-semibold tabular-nums text-[#18181B]">
+                    <span className="w-5 text-center text-[13px] font-semibold tabular-nums text-foreground">
                       {line.quantity}
                     </span>
                     <button
                       type="button"
                       onClick={() => updateQty(line.key, 1)}
                       aria-label="Increase quantity"
-                      className="flex h-7 w-7 items-center justify-center rounded-full bg-[#C9331A] text-white hover:bg-[#AE2912]"
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-brand text-white hover:bg-brand-hover"
                     >
                       <Plus className="h-3 w-3" strokeWidth={2.2} />
                     </button>
@@ -687,7 +687,7 @@ function CreateOrderContent() {
                         setCart((prev) => prev.filter((c) => c.key !== line.key))
                       }
                       aria-label="Remove item"
-                      className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full text-[#71717A] hover:bg-rose-50 hover:text-rose-600"
+                      className="ml-0.5 flex h-7 w-7 items-center justify-center rounded-full text-ink-muted hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -705,8 +705,8 @@ function CreateOrderContent() {
                           onClick={() => toggleAddon(line.key, a)}
                           className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
                             selected
-                              ? "border-[#C9331A] bg-[#FDF2F0] text-[#A82712]"
-                              : "border-black/[0.08] bg-[#F7F7F5] text-[#595753]"
+                              ? "border-brand bg-brand-soft text-brand-hover"
+                              : "border-black/[0.08] bg-background text-ink-secondary"
                           }`}
                         >
                           + {a.name} ({formatPKR(a.price)})
@@ -725,7 +725,7 @@ function CreateOrderContent() {
           <button
             type="button"
             onClick={() => setDetailsOpen((p) => !p)}
-            className="flex w-full items-center justify-between py-1 text-[12px] font-medium text-[#595753] hover:text-[#181817]"
+            className="flex w-full items-center justify-between py-1 text-[12px] font-medium text-ink-secondary hover:text-foreground"
           >
             <span>Add details</span>
             {detailsOpen ? (
@@ -743,31 +743,31 @@ function CreateOrderContent() {
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Customer name"
-                    className="h-8 rounded-lg border border-black/[0.1] px-2.5 outline-none focus:border-[#C9331A]"
+                    className="h-8 rounded-lg border border-black/[0.1] px-2.5 outline-none focus:border-brand"
                   />
                   <input
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="Phone"
-                    className="h-8 rounded-lg border border-black/[0.1] px-2.5 outline-none focus:border-[#C9331A]"
+                    className="h-8 rounded-lg border border-black/[0.1] px-2.5 outline-none focus:border-brand"
                   />
                 </div>
               )}
               <div className="flex items-center justify-between gap-2">
-                <label className="text-[#595753]">Discount (PKR)</label>
+                <label className="text-ink-secondary">Discount (PKR)</label>
                 <input
                   type="number"
                   min="0"
                   value={discountAmount}
                   onChange={(e) => setDiscountAmount(e.target.value)}
-                  className="h-8 w-24 rounded-lg border border-black/[0.1] px-2 text-right tabular-nums outline-none focus:border-[#C9331A]"
+                  className="h-8 w-24 rounded-lg border border-black/[0.1] px-2 text-right tabular-nums outline-none focus:border-brand"
                 />
               </div>
               <input
                 value={specialInstructions}
                 onChange={(e) => setSpecialInstructions(e.target.value)}
                 placeholder="Kitchen note (e.g. less spicy)"
-                className="h-8 w-full rounded-lg border border-black/[0.1] px-2.5 outline-none focus:border-[#C9331A]"
+                className="h-8 w-full rounded-lg border border-black/[0.1] px-2.5 outline-none focus:border-brand"
               />
             </div>
           )}
@@ -777,7 +777,7 @@ function CreateOrderContent() {
       {/* Bottom fixed area: BlinkPOS payment pills + dashed receipt totals + pill Create Order */}
       <div className="shrink-0 space-y-3 border-t border-black/[0.06] bg-white p-4">
         <div className="space-y-2">
-          <div className="grid grid-cols-5 gap-1 rounded-xl bg-[#EFF1F5] p-1">
+          <div className="grid grid-cols-5 gap-1 rounded-xl bg-subtle p-1">
             {([
               { id: "cash", label: "Cash" },
               { id: "card", label: "Card" },
@@ -791,8 +791,8 @@ function CreateOrderContent() {
                 onClick={() => setPaymentMethod(pm.id)}
                 className={`h-8 rounded-lg text-[11px] font-medium transition-colors ${
                   paymentMethod === pm.id
-                    ? "bg-[#18181B] text-white shadow-xs"
-                    : "text-[#52525B] hover:text-[#18181B]"
+                    ? "bg-foreground text-white shadow-xs"
+                    : "text-ink-secondary hover:text-foreground"
                 }`}
               >
                 {pm.label}
@@ -804,17 +804,17 @@ function CreateOrderContent() {
             <input
               value={txRef}
               onChange={(e) => setTxRef(e.target.value)}
-              placeholder="Payment reference (manager checks later)"
-              className="h-9 w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3 text-[12px] outline-none focus:border-[#C9331A]"
+              placeholder="Payment reference (verified later)"
+              className="h-9 w-full rounded-xl border border-amber-300 bg-amber-50/50 px-3 text-[12px] outline-none focus:border-brand"
             />
           )}
         </div>
 
         {/* Receipt-style dashed totals card */}
-        <div className="space-y-1.5 rounded-xl border border-dashed border-black/[0.14] bg-[#F8F9FB] p-3 text-[12px]">
-          <div className="flex justify-between text-[#52525B]">
+        <div className="space-y-1.5 rounded-xl border border-dashed border-black/[0.14] bg-background p-3 text-[12px]">
+          <div className="flex justify-between text-ink-secondary">
             <span>Subtotal</span>
-            <span className="tabular-nums font-medium text-[#18181B]">{formatPKR(totals.subtotal)}</span>
+            <span className="tabular-nums font-medium text-foreground">{formatPKR(totals.subtotal)}</span>
           </div>
           {totals.discountAmount > 0 && (
             <div className="flex justify-between text-emerald-700">
@@ -822,16 +822,16 @@ function CreateOrderContent() {
               <span className="tabular-nums font-medium">-{formatPKR(totals.discountAmount)}</span>
             </div>
           )}
-          <div className="flex justify-between text-[#52525B]">
+          <div className="flex justify-between text-ink-secondary">
             <span>
               {settings?.tax_label || "GST"} ({taxRate}%)
             </span>
-            <span className="tabular-nums font-medium text-[#18181B]">{formatPKR(totals.taxAmount)}</span>
+            <span className="tabular-nums font-medium text-foreground">{formatPKR(totals.taxAmount)}</span>
           </div>
           {deliveryFee > 0 && (
-            <div className="flex justify-between text-[#52525B]">
+            <div className="flex justify-between text-ink-secondary">
               <span>Delivery charges</span>
-              <span className="tabular-nums font-medium text-[#18181B]">{formatPKR(deliveryFee)}</span>
+              <span className="tabular-nums font-medium text-foreground">{formatPKR(deliveryFee)}</span>
             </div>
           )}
           {specialInstructions.trim() && (
@@ -839,7 +839,7 @@ function CreateOrderContent() {
               Note: {specialInstructions.trim()}
             </div>
           )}
-          <div className="flex justify-between border-t border-dashed border-black/[0.14] pt-2 text-[15px] font-bold text-[#18181B]">
+          <div className="flex justify-between border-t border-dashed border-black/[0.14] pt-2 text-[15px] font-bold text-foreground">
             <span>Grand Total</span>
             <span className="tabular-nums">{formatPKR(totals.totalAmount)}</span>
           </div>
@@ -849,13 +849,13 @@ function CreateOrderContent() {
           <button
             type="submit"
             disabled={submitting || Boolean(disabledReason)}
-            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#C9331A] text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-[#AE2912] disabled:opacity-50"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-brand text-[14px] font-semibold text-white shadow-sm transition-colors hover:bg-brand-hover disabled:opacity-50"
           >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             Create Order
           </button>
           {disabledReason && !submitting && (
-            <p className="mt-1 text-center text-[12px] text-[#84817B]">
+            <p className="mt-1 text-center text-[12px] text-ink-muted">
               {disabledReason}
             </p>
           )}
@@ -916,8 +916,8 @@ function CreateOrderContent() {
                       onClick={() => setCatalogMode(m.key)}
                       className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
                         catalogMode === m.key
-                          ? "bg-[#C9331A] text-white shadow-xs"
-                          : "text-[#52525B] hover:text-[#18181B]"
+                          ? "bg-brand text-white shadow-xs"
+                          : "text-ink-secondary hover:text-foreground"
                       }`}
                     >
                       {m.label}
@@ -928,7 +928,7 @@ function CreateOrderContent() {
                   value={menuSearch}
                   onChange={(e) => setMenuSearch(e.target.value)}
                   placeholder="Search menu items or deals"
-                  className="bb-pos-shadow h-10 min-w-[200px] flex-1 rounded-xl border border-black/[0.06] bg-white px-4 text-[14px] text-[#18181B] outline-none placeholder:text-[#71717A] focus:border-[#C9331A]"
+                  className="bb-pos-shadow h-10 min-w-[200px] flex-1 rounded-xl border border-black/[0.06] bg-white px-4 text-[14px] text-foreground outline-none placeholder:text-ink-muted focus:border-brand"
                 />
               </div>
 
@@ -936,9 +936,9 @@ function CreateOrderContent() {
               {(catalogMode === "deals" || catalogMode === "all") && deals.length > 0 && (
                 <section className="space-y-2.5 pt-1">
                   <div className="flex items-center gap-2 border-b border-black/[0.08] pb-1.5">
-                    <span className="h-2.5 w-2.5 rounded-full bg-[#C9331A]" />
-                    <h2 className="text-[15px] font-semibold text-[#181817]">Deals &amp; Combos</h2>
-                    <span className="text-[12px] text-[#84817B]">{deals.length}</span>
+                    <span className="h-2.5 w-2.5 rounded-full bg-brand" />
+                    <h2 className="text-[15px] font-semibold text-foreground">Deals &amp; Combos</h2>
+                    <span className="text-[12px] text-ink-muted">{deals.length}</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                     {deals
@@ -952,29 +952,29 @@ function CreateOrderContent() {
                           key={deal.id}
                           type="button"
                           onClick={() => addDealToCart(deal)}
-                          className="flex flex-col justify-between rounded-xl border border-[#C9331A]/25 bg-[#FDF2F0]/45 p-3.5 text-left transition-colors hover:border-[#C9331A]/60 hover:bg-[#FDF2F0]/80"
+                          className="flex flex-col justify-between rounded-xl border border-brand/25 bg-brand-soft/45 p-3.5 text-left transition-colors hover:border-brand/60 hover:bg-brand-soft/80"
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2">
-                              <span className="text-[14px] font-semibold text-[#181817]">
+                              <span className="text-[14px] font-semibold text-foreground">
                                 {deal.name}
                               </span>
-                              <span className="shrink-0 rounded-full bg-[#C9331A] px-2 py-0.5 text-[10px] font-bold uppercase text-white">
+                              <span className="shrink-0 rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold uppercase text-white">
                                 Deal
                               </span>
                             </div>
                             {deal.description && (
-                              <p className="mt-1 line-clamp-2 text-[12px] text-[#595753]">
+                              <p className="mt-1 line-clamp-2 text-[12px] text-ink-secondary">
                                 {deal.description}
                               </p>
                             )}
                           </div>
                           <div className="mt-2.5 flex items-baseline gap-2">
-                            <span className="text-[14px] font-bold tabular-nums text-[#C9331A]">
+                            <span className="text-[14px] font-bold tabular-nums text-brand">
                               {formatPKR(deal.deal_price)}
                             </span>
                             {Number(deal.original_price) > Number(deal.deal_price) && (
-                              <span className="text-[12px] tabular-nums text-[#84817B] line-through">
+                              <span className="text-[12px] tabular-nums text-ink-muted line-through">
                                 {formatPKR(deal.original_price)}
                               </span>
                             )}
@@ -986,7 +986,7 @@ function CreateOrderContent() {
               )}
 
               {catalogMode === "deals" && deals.length === 0 && (
-                <p className="py-12 text-center text-[13px] text-[#84817B]">
+                <p className="py-12 text-center text-[13px] text-ink-muted">
                   No deals created yet. Add deals from Menu → Deals tab.
                 </p>
               )}
@@ -1001,14 +1001,14 @@ function CreateOrderContent() {
                   onClick={() => setSelectedCategory("all")}
                   className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-colors ${
                     selectedCategory === "all"
-                      ? "bg-[#C9331A] text-white shadow-xs"
-                      : "bb-pos-shadow bg-white text-[#52525B] hover:bg-[#FDF2F0] hover:text-[#C9331A]"
+                      ? "bg-brand text-white shadow-xs"
+                      : "bb-pos-shadow bg-white text-ink-secondary hover:bg-brand-soft hover:text-brand"
                   }`}
                 >
                   <span>All Items</span>
                   <span
                     className={`tabular-nums text-[11px] ${
-                      selectedCategory === "all" ? "text-white/80" : "text-[#71717A]"
+                      selectedCategory === "all" ? "text-white/80" : "text-ink-muted"
                     }`}
                   >
                     {menuItems.length}
@@ -1025,8 +1025,8 @@ function CreateOrderContent() {
                       onClick={() => setSelectedCategory(active ? "all" : cat.id)}
                       className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-medium transition-colors ${
                         active
-                          ? "bg-[#C9331A] font-semibold text-white shadow-xs"
-                          : "bb-pos-shadow bg-white text-[#52525B] hover:bg-[#FDF2F0] hover:text-[#C9331A]"
+                          ? "bg-brand font-semibold text-white shadow-xs"
+                          : "bb-pos-shadow bg-white text-ink-secondary hover:bg-brand-soft hover:text-brand"
                       }`}
                     >
                       <span
@@ -1037,7 +1037,7 @@ function CreateOrderContent() {
                       <span>{cat.name}</span>
                       <span
                         className={`tabular-nums text-[11px] ${
-                          active ? "text-white/80" : "text-[#71717A]"
+                          active ? "text-white/80" : "text-ink-muted"
                         }`}
                       >
                         {count}
@@ -1049,7 +1049,7 @@ function CreateOrderContent() {
 
               {/* Categorized menu sections */}
               {groupedSections.length === 0 ? (
-                <p className="py-12 text-center text-[13px] text-[#84817B]">
+                <p className="py-12 text-center text-[13px] text-ink-muted">
                   No matching items. Try clearing your search.
                 </p>
               ) : (
@@ -1064,10 +1064,10 @@ function CreateOrderContent() {
                               category.name
                             )}`}
                           />
-                          <h2 className="text-[15px] font-semibold text-[#181817]">
+                          <h2 className="text-[15px] font-semibold text-foreground">
                             {category.name}
                           </h2>
-                          <span className="text-[12px] text-[#84817B]">
+                          <span className="text-[12px] text-ink-muted">
                             {secItems.length}
                           </span>
                         </div>
@@ -1091,12 +1091,12 @@ function CreateOrderContent() {
                               onClick={() => handleTileClick(item)}
                               className={`relative flex min-h-[148px] flex-col items-center justify-between rounded-2xl border p-3.5 text-center transition-[transform,border-color,background-color] duration-150 active:scale-[0.98] ${
                                 inCartQty > 0
-                                  ? "border-[#C9331A]/60 bg-[#FDF2F0]/45 shadow-xs"
-                                  : "border-black/[0.08] bg-white hover:border-[#C9331A]/40 hover:shadow-xs"
+                                  ? "border-brand/60 bg-brand-soft/45 shadow-xs"
+                                  : "border-black/[0.08] bg-white hover:border-brand/40 hover:shadow-xs"
                               }`}
                             >
                               {inCartQty > 0 && (
-                                <span className="absolute right-2.5 top-2.5 z-10 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#C9331A] px-1.5 text-[11px] font-semibold tabular-nums text-white shadow-xs">
+                                <span className="absolute right-2.5 top-2.5 z-10 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-brand px-1.5 text-[11px] font-semibold tabular-nums text-white shadow-xs">
                                   {inCartQty}
                                 </span>
                               )}
@@ -1109,10 +1109,10 @@ function CreateOrderContent() {
                                   className="!h-[72px] !w-[72px] !rounded-xl !border-0 !text-[34px]"
                                 />
                               </div>
-                              <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-[#181817]">
+                              <span className="line-clamp-2 text-[13px] font-semibold leading-snug text-foreground">
                                 {item.name}
                               </span>
-                              <span className="mt-1 text-[13px] font-semibold tabular-nums text-[#C9331A]">
+                              <span className="mt-1 text-[13px] font-semibold tabular-nums text-brand">
                                 {displayPrice}
                               </span>
                             </button>
@@ -1136,7 +1136,7 @@ function CreateOrderContent() {
             <button
               type="button"
               onClick={() => setMobileCartOpen(true)}
-              className="flex h-11 w-full items-center justify-between rounded-lg bg-[#C9331A] px-4 text-[14px] font-semibold text-white"
+              className="flex h-11 w-full items-center justify-between rounded-lg bg-brand px-4 text-[14px] font-semibold text-white"
             >
               <span>
                 {totalItemCount} item{totalItemCount === 1 ? "" : "s"}
@@ -1170,7 +1170,7 @@ function CreateOrderContent() {
       >
         {variantItem && (
           <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-xl bg-[#F7F7F5] p-3">
+            <div className="flex items-center gap-3 rounded-xl bg-background p-3">
               <ItemThumbnail
                 name={variantItem.name}
                 category={variantItem.menu_categories?.name}
@@ -1179,10 +1179,10 @@ function CreateOrderContent() {
                 className="!h-14 !w-14 !rounded-xl"
               />
               <div>
-                <div className="text-[14px] font-semibold text-[#181817]">
+                <div className="text-[14px] font-semibold text-foreground">
                   {variantItem.name}
                 </div>
-                <div className="text-[12px] text-[#84817B]">
+                <div className="text-[12px] text-ink-muted">
                   Choose a size to add to order
                 </div>
               </div>
@@ -1198,10 +1198,10 @@ function CreateOrderContent() {
                     addToCart(variantItem, v);
                     setVariantItem(null);
                   }}
-                  className="flex h-12 w-full items-center justify-between rounded-xl border border-black/[0.1] bg-white px-4 text-[14px] transition-colors hover:border-[#C9331A] hover:bg-[#FDF2F0]"
+                  className="flex h-12 w-full items-center justify-between rounded-xl border border-black/[0.1] bg-white px-4 text-[14px] transition-colors hover:border-brand hover:bg-brand-soft"
                 >
-                  <span className="font-medium text-[#181817]">{v.name}</span>
-                  <span className="font-semibold tabular-nums text-[#C9331A]">
+                  <span className="font-medium text-foreground">{v.name}</span>
+                  <span className="font-semibold tabular-nums text-brand">
                     {formatPKR(v.price)}
                   </span>
                 </button>
@@ -1216,7 +1216,7 @@ function CreateOrderContent() {
 
 export default function NewOrderPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F7F7F5]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <CreateOrderContent />
     </Suspense>
   );

@@ -18,21 +18,17 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F7F7F5",
+  themeColor: "#F3F5F8",
 };
 
 export const metadata: Metadata = {
-  title: "KodDine — Bella Bite Restaurant Management",
+  title: "Kodine — Restaurant Management",
   description:
-    "KodDine by KODNOD — Operations portal for Bella Bite, Mall of Mansehra. Orders, tables, kitchen, inventory, riders, and payment reconciliation.",
+    "Kodine by KODNOD manages restaurant orders, tables, kitchen tickets, inventory, deliveries, and payments.",
   appleWebApp: {
     capable: true,
-    title: "KodDine",
+    title: "Kodine",
     statusBarStyle: "default",
-  },
-  icons: {
-    icon: "/bella-bite-logo.png",
-    apple: "/bella-bite-logo.png",
   },
 };
 
@@ -43,7 +39,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
-      <body className="min-h-screen bg-[#F7F7F5] text-[#181817] antialiased">
+      <body className="min-h-screen bg-background text-foreground antialiased">
         {children}
       </body>
     </html>

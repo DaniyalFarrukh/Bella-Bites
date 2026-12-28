@@ -35,11 +35,7 @@ npm install
 
 ### 2. Create & Configure Supabase Project
 1. Create a new Supabase project at [supabase.com](https://supabase.com).
-2. In the **SQL Editor**, run these files in exact order:
-   1. `supabase/migrations/20261221000001_initial_schema.sql`
-   2. `supabase/migrations/20261221000002_functions_and_triggers.sql`
-   3. `supabase/migrations/20261221000003_rls_policies.sql`
-   4. `supabase/seed.sql` (realistic Bella Bites PKR sample dataset)
+2. In the **SQL Editor**, run all files in `supabase/migrations/` in filename order. On a fresh project, you can then run `supabase/seed.sql` for sample data.
 3. Copy `.env.example` to `.env.local` and fill in:
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
@@ -47,13 +43,14 @@ npm install
 ### 3. Demo Staff Accounts Setup
 In **Supabase Dashboard → Authentication → Users → Add User**, create staff accounts (e.g.):
 - `admin@bellabites.pk` (set `app_metadata`: `{"role": "admin"}`)
-- `manager@bellabites.pk` (set `app_metadata`: `{"role": "manager"}`)
 - `cashier@bellabites.pk` (set `app_metadata`: `{"role": "cashier"}`)
 - `waiter@bellabites.pk` (set `app_metadata`: `{"role": "waiter"}`)
 - `kitchen@bellabites.pk` (set `app_metadata`: `{"role": "kitchen"}`)
 - `rider@bellabites.pk` (set `app_metadata`: `{"role": "rider"}`)
 
 The `on_auth_user_created` database trigger automatically creates the corresponding row in `public.profiles`. You can also change roles later in `/staff` as Admin.
+
+On an existing installation, the role-retirement migration disables former Manager accounts and preserves their staff records. An admin can assign a current role in `/staff` to reactivate an account.
 
 ### 4. Run Locally
 ```bash
@@ -71,9 +68,9 @@ npm run build
 Official merchant APIs are **not** connected by default, and no fake auto-verification is simulated.
 1. Cashier/waiter selects **Easypaisa**, **JazzCash**, or **Bank Transfer** and records any customer-provided transaction reference.
 2. Payment stays strictly in `pending_verification` status — order `balance_due` is not reduced yet.
-3. Manager opens the official Easypaisa/JazzCash merchant portal to confirm funds actually arrived.
-4. In `/payments`, manager clicks **Verify** (calls `verify_payment_record` RPC, logs `payment_verifications`, resolves follow-ups, updates order balance) or **Reject**.
-5. If missing, manager clicks **Follow-up** to generate a ready-to-copy reminder in `/payments/followups` (never auto-sent).
+3. An admin opens the official Easypaisa/JazzCash merchant portal to confirm receipt.
+4. In `/payments`, the admin verifies or rejects the payment. Verification logs the decision, resolves follow-ups, and updates the order balance.
+5. If payment is missing, the admin can generate a ready-to-copy reminder in `/payments/followups`.
 
 ## Future Official Payment Gateway Integration
 Implement `OfficialPaymentGatewayAdapter` in `src/lib/payments/gateway.ts` once official credentials are approved:

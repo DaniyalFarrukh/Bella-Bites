@@ -11,6 +11,6 @@ describe("Offline Sync Queue Helpers", () => {
 
   it("does not misclassify validation or database errors as network outages", () => {
     expect(isNetworkError(new Error("duplicate key value violates unique constraint"))).toBe(false);
-    expect(isNetworkError(new Error("Only managers and admins can verify payments"))).toBe(false);
+    expect(isNetworkError(new Error("Only admins can verify payments"))).toBe(false);
   });
 });

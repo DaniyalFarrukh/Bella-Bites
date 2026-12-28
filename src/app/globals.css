@@ -1,33 +1,42 @@
 @import "tailwindcss";
 
 :root {
-  /* Blink-inspired crisp POS canvas & elevation */
-  --bb-canvas: #f5f6f9;
+  --bb-canvas: #f3f5f8;
   --bb-surface: #ffffff;
-  --bb-subtle: #eff1f5;
-  --bb-border: rgba(24, 24, 23, 0.08);
-  --bb-border-strong: rgba(24, 24, 23, 0.14);
+  --bb-subtle: #eaf0f6;
+  --bb-border: #e2e8f0;
+  --bb-border-strong: #cbd5e1;
 
-  /* Branded sidebar — Bella Bite deep flame burgundy */
-  --bb-sidebar-from: #8c2113;
-  --bb-sidebar-mid: #6e180d;
-  --bb-sidebar-to: #4a0f08;
+  /* KODNOD navy and blue */
+  --bb-sidebar-from: #2c4465;
+  --bb-sidebar-mid: #20334e;
+  --bb-sidebar-to: #151e2c;
 
-  /* Text hierarchy */
-  --bb-ink: #18181b;
-  --bb-ink-secondary: #52525b;
-  --bb-ink-muted: #71717a;
+  --bb-ink: #1c2738;
+  --bb-ink-secondary: #45566d;
+  --bb-ink-muted: #596a81;
 
-  /* Single brand accent drawn from Bella Bite flame logo */
-  --bb-accent: #c9331a;
-  --bb-accent-hover: #ae2912;
-  --bb-accent-soft: #fdf2f0;
-  --bb-accent-border: rgba(201, 51, 26, 0.22);
+  --bb-accent: #245fa5;
+  --bb-accent-hover: #194d88;
+  --bb-accent-soft: #edf5ff;
+  --bb-accent-border: #245fa540;
 }
 
 @theme inline {
   --color-background: var(--bb-canvas);
   --color-foreground: var(--bb-ink);
+  --color-surface: var(--bb-surface);
+  --color-subtle: var(--bb-subtle);
+  --color-divider: var(--bb-border);
+  --color-field-border: var(--bb-border-strong);
+  --color-ink-secondary: var(--bb-ink-secondary);
+  --color-ink-muted: var(--bb-ink-muted);
+  --color-brand: var(--bb-accent);
+  --color-brand-hover: var(--bb-accent-hover);
+  --color-brand-soft: var(--bb-accent-soft);
+  --color-brand-border: var(--bb-accent-border);
+  --color-navy: var(--bb-sidebar-mid);
+  --color-navy-deep: var(--bb-sidebar-to);
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 }

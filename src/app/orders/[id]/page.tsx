@@ -58,9 +58,9 @@ function OrderDetailsContent() {
   const [refundMethod, setRefundMethod] = useState<PaymentMethod>("cash");
   const [refundReason, setRefundReason] = useState("");
 
-  const canManageOrder = role === "admin" || role === "manager" || role === "cashier" || role === "waiter";
+  const canManageOrder = role === "admin" || role === "cashier" || role === "waiter";
   const canPrep = canManageOrder || role === "kitchen";
-  const canRefund = role === "admin" || role === "manager";
+  const canRefund = role === "admin";
 
   const loadOrder = useCallback(async () => {
     try {
@@ -351,21 +351,21 @@ function OrderDetailsContent() {
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/orders"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Orders
           </Link>
           <Link
             href={`/orders/${order.id}/receipt`}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
-            <Printer className="h-3.5 w-3.5 text-[#595753]" /> Print bill
+            <Printer className="h-3.5 w-3.5 text-ink-secondary" /> Print bill
           </Link>
           {canManageOrder && !["completed", "cancelled"].includes(order.status) && (
             <button
               type="button"
               onClick={() => setAddItemOpen(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
             >
               <Plus className="h-4 w-4" /> Add item
             </button>
@@ -394,7 +394,7 @@ function OrderDetailsContent() {
               {order.order_type === "delivery" && order.delivery_status && (
                 <StatusBadge status={order.delivery_status} />
               )}
-              <span className="text-[12px] text-[#84817B]">
+              <span className="text-[12px] text-ink-muted">
                 {order.invoice_number}
               </span>
             </div>
@@ -405,7 +405,7 @@ function OrderDetailsContent() {
                   type="button"
                   disabled={busy}
                   onClick={handlePrepareInventory}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover disabled:opacity-50"
                 >
                   <ChefHat className="h-4 w-4" /> Start cooking
                 </button>
@@ -415,7 +415,7 @@ function OrderDetailsContent() {
                   type="button"
                   disabled={busy}
                   onClick={() => updateOrderStatus("ready")}
-                  className="inline-flex h-9 items-center rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+                  className="inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover disabled:opacity-50"
                 >
                   Mark ready
                 </button>
@@ -457,14 +457,14 @@ function OrderDetailsContent() {
           {/* Items */}
           <section className="rounded-xl border border-black/[0.08] bg-white">
             <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
-              <h2 className="text-[14px] font-semibold text-[#181817]">
+              <h2 className="text-[14px] font-semibold text-foreground">
                 Items ({items.reduce((sum, i) => sum + Number(i.quantity || 0), 0)})
               </h2>
               {canManageOrder && !["completed", "cancelled"].includes(order.status) && (
                 <button
                   type="button"
                   onClick={() => setAddItemOpen(true)}
-                  className="text-[13px] font-medium text-[#C9331A] hover:underline"
+                  className="text-[13px] font-medium text-brand hover:underline"
                 >
                   + Add more
                 </button>
@@ -474,14 +474,14 @@ function OrderDetailsContent() {
               {items.map((item) => (
                 <div key={item.id} className="flex items-start justify-between gap-4 px-4 py-3">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 text-[14px] text-[#181817]">
+                    <div className="flex flex-wrap items-center gap-2 text-[14px] text-foreground">
                       <span className="font-semibold tabular-nums">{item.quantity}×</span>
                       <span className="font-medium">
                         {item.item_name_snapshot}
                         {item.variant_name_snapshot ? ` (${item.variant_name_snapshot})` : ""}
                       </span>
                       {hasMultipleBatches && (
-                        <span className="rounded bg-[#F4F3F0] px-1.5 py-0.5 text-[11px] text-[#595753]">
+                        <span className="rounded bg-background px-1.5 py-0.5 text-[11px] text-ink-secondary">
                           Batch {item.kitchen_batch}
                         </span>
                       )}
@@ -492,7 +492,7 @@ function OrderDetailsContent() {
                       )}
                     </div>
                     {(item.order_item_addons || []).length > 0 && (
-                      <div className="mt-1 space-y-0.5 pl-6 text-[12px] text-[#84817B]">
+                      <div className="mt-1 space-y-0.5 pl-6 text-[12px] text-ink-muted">
                         {(item.order_item_addons || []).map((a) => (
                           <div key={a.id}>
                             + {a.quantity}× {a.addon_name_snapshot} ({formatPKR(a.line_total)})
@@ -507,11 +507,11 @@ function OrderDetailsContent() {
                     )}
                   </div>
                   <div className="shrink-0 text-right">
-                    <div className="text-[14px] font-medium tabular-nums text-[#181817]">
+                    <div className="text-[14px] font-medium tabular-nums text-foreground">
                       {formatPKR(item.line_subtotal)}
                     </div>
                     {item.kitchen_status !== order.status && (
-                      <div className="mt-0.5 text-[11px] capitalize text-[#84817B]">
+                      <div className="mt-0.5 text-[11px] capitalize text-ink-muted">
                         {item.kitchen_status}
                       </div>
                     )}
@@ -524,7 +524,7 @@ function OrderDetailsContent() {
           {/* Payments */}
           <section className="rounded-xl border border-black/[0.08] bg-white px-4 py-3.5">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-[14px] font-semibold text-[#181817]">Payments</h2>
+              <h2 className="text-[14px] font-semibold text-foreground">Payments</h2>
               {canRefund && Number(order.paid_amount) > Number(order.refunded_amount || 0) && (
                 <button
                   type="button"
@@ -541,14 +541,14 @@ function OrderDetailsContent() {
               )}
             </div>
             {payments.length === 0 ? (
-              <p className="py-2 text-[13px] text-[#84817B]">No payment recorded yet.</p>
+              <p className="py-2 text-[13px] text-ink-muted">No payment recorded yet.</p>
             ) : (
               <div className="divide-y divide-black/[0.06]">
                 {payments.map((p) => (
                   <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                        <span className="font-medium text-[#181817]">
+                        <span className="font-medium text-foreground">
                           {methodLabel(p.payment_method)}
                         </span>
                         <span
@@ -569,14 +569,14 @@ function OrderDetailsContent() {
                                 : p.status.replace(/_/g, " ")}
                         </span>
                         {p.transaction_reference && (
-                          <span className="font-mono text-[12px] text-[#84817B]">
+                          <span className="font-mono text-[12px] text-ink-muted">
                             #{p.transaction_reference}
                           </span>
                         )}
                       </div>
-                      {p.notes && <p className="mt-0.5 text-[12px] text-[#84817B]">{p.notes}</p>}
+                      {p.notes && <p className="mt-0.5 text-[12px] text-ink-muted">{p.notes}</p>}
                     </div>
-                    <div className="text-[14px] font-medium tabular-nums text-[#181817]">
+                    <div className="text-[14px] font-medium tabular-nums text-foreground">
                       {formatPKR(p.amount)}
                     </div>
                   </div>
@@ -589,14 +589,14 @@ function OrderDetailsContent() {
         {/* Right: Bill & Customer */}
         <div className="space-y-4">
           <section className="rounded-xl border border-black/[0.08] bg-white p-4">
-            <h2 className="mb-3 text-[14px] font-semibold text-[#181817]">Bill</h2>
+            <h2 className="mb-3 text-[14px] font-semibold text-foreground">Bill</h2>
             <div className="space-y-2 text-[13px]">
-              <div className="flex justify-between text-[#595753]">
+              <div className="flex justify-between text-ink-secondary">
                 <span>Subtotal</span>
-                <span className="tabular-nums text-[#181817]">{formatPKR(order.subtotal)}</span>
+                <span className="tabular-nums text-foreground">{formatPKR(order.subtotal)}</span>
               </div>
               {Number(order.discount_amount) > 0 && (
-                <div className="flex justify-between text-[#595753]">
+                <div className="flex justify-between text-ink-secondary">
                   <span>Discount</span>
                   <span className="tabular-nums text-emerald-700">
                     -{formatPKR(order.discount_amount)}
@@ -604,22 +604,22 @@ function OrderDetailsContent() {
                 </div>
               )}
               {Number(order.tax_amount) > 0 && (
-                <div className="flex justify-between text-[#595753]">
+                <div className="flex justify-between text-ink-secondary">
                   <span>Tax ({order.tax_rate_percent}%)</span>
-                  <span className="tabular-nums text-[#181817]">{formatPKR(order.tax_amount)}</span>
+                  <span className="tabular-nums text-foreground">{formatPKR(order.tax_amount)}</span>
                 </div>
               )}
               {Number(order.delivery_fee) > 0 && (
-                <div className="flex justify-between text-[#595753]">
+                <div className="flex justify-between text-ink-secondary">
                   <span>Delivery fee</span>
-                  <span className="tabular-nums text-[#181817]">{formatPKR(order.delivery_fee)}</span>
+                  <span className="tabular-nums text-foreground">{formatPKR(order.delivery_fee)}</span>
                 </div>
               )}
-              <div className="flex justify-between border-t border-black/[0.08] pt-2.5 text-[16px] font-semibold text-[#181817]">
+              <div className="flex justify-between border-t border-black/[0.08] pt-2.5 text-[16px] font-semibold text-foreground">
                 <span>Total</span>
                 <span className="tabular-nums">{formatPKR(order.total_amount)}</span>
               </div>
-              <div className="flex justify-between text-[#595753]">
+              <div className="flex justify-between text-ink-secondary">
                 <span>Paid</span>
                 <span className="tabular-nums font-medium text-emerald-700">
                   {formatPKR(order.paid_amount)}
@@ -631,7 +631,7 @@ function OrderDetailsContent() {
                 </div>
               ) : (
                 order.status !== "cancelled" && (
-                  <div className="flex justify-between pt-1 text-[14px] font-semibold text-[#C9331A]">
+                  <div className="flex justify-between pt-1 text-[14px] font-semibold text-brand">
                     <span>Balance due</span>
                     <span className="tabular-nums">{formatPKR(balanceDue)}</span>
                   </div>
@@ -643,7 +643,7 @@ function OrderDetailsContent() {
               <button
                 type="button"
                 onClick={() => setPayOpen(true)}
-                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-[#C9331A] text-[13px] font-semibold text-white hover:bg-[#AE2912]"
+                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-brand text-[13px] font-semibold text-white hover:bg-brand-hover"
               >
                 <CreditCard className="h-4 w-4" /> Take payment
               </button>
@@ -651,16 +651,16 @@ function OrderDetailsContent() {
           </section>
 
           <section className="rounded-xl border border-black/[0.08] bg-white p-4 text-[13px]">
-            <h2 className="mb-2.5 text-[14px] font-semibold text-[#181817]">Details</h2>
-            <div className="space-y-1.5 text-[#595753]">
-              <div className="font-medium text-[#181817]">
+            <h2 className="mb-2.5 text-[14px] font-semibold text-foreground">Details</h2>
+            <div className="space-y-1.5 text-ink-secondary">
+              <div className="font-medium text-foreground">
                 {order.customer_name || "Walk-in guest"}
               </div>
               {order.customer_phone && (
                 <div>
                   <a
                     href={`tel:${order.customer_phone}`}
-                    className="text-[#C9331A] hover:underline"
+                    className="text-brand hover:underline"
                   >
                     {order.customer_phone}
                   </a>
@@ -675,11 +675,11 @@ function OrderDetailsContent() {
               {order.delivery_address && <div>{order.delivery_address}</div>}
               {order.riders?.full_name && (
                 <div className="pt-1">
-                  Rider: <span className="font-medium text-[#181817]">{order.riders.full_name}</span>
+                  Rider: <span className="font-medium text-foreground">{order.riders.full_name}</span>
                   {order.riders.phone ? (
                     <>
                       {" · "}
-                      <a href={`tel:${order.riders.phone}`} className="text-[#C9331A] hover:underline">
+                      <a href={`tel:${order.riders.phone}`} className="text-brand hover:underline">
                         {order.riders.phone}
                       </a>
                     </>
@@ -722,8 +722,8 @@ function OrderDetailsContent() {
                   onClick={() => setPayMethod(m.id)}
                   className={`h-10 rounded-xl border text-[13px] font-semibold transition-colors ${
                     payMethod === m.id
-                      ? "border-[#C9331A] bg-[#C9331A] text-white"
-                      : "border-black/[0.1] bg-white text-[#181817] hover:bg-[#F7F7F5]"
+                      ? "border-brand bg-brand text-white"
+                      : "border-black/[0.1] bg-white text-foreground hover:bg-background"
                   }`}
                 >
                   {m.label}
@@ -766,7 +766,7 @@ function OrderDetailsContent() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setPayOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Saving..." : "Save payment"}</button>
+            <button type="submit" disabled={busy} className="rounded-xl bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Saving..." : "Save payment"}</button>
           </div>
         </form>
       </Modal>
@@ -849,8 +849,8 @@ function OrderDetailsContent() {
                       }
                       className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
                         active
-                          ? "border-[#C9331A] bg-[#FDF2F0] text-[#A82712]"
-                          : "border-black/[0.08] bg-[#F7F7F5] text-[#595753]"
+                          ? "border-brand bg-brand-soft text-brand-hover"
+                          : "border-black/[0.08] bg-background text-ink-secondary"
                       }`}
                     >
                       + {a.name} ({formatPKR(a.price)})
@@ -862,7 +862,7 @@ function OrderDetailsContent() {
           )}
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setAddItemOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Adding..." : "Add to Bill & Kitchen"}</button>
+            <button type="submit" disabled={busy} className="rounded-xl bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Adding..." : "Add to Bill & Kitchen"}</button>
           </div>
         </form>
       </Modal>
@@ -895,7 +895,7 @@ function OrderDetailsContent() {
         </form>
       </Modal>
 
-      {/* Issue Refund Modal (Admin / Manager only) */}
+      {/* Issue Refund Modal */}
       <Modal
         open={refundOpen}
         title={`Issue refund — #${order.order_number}`}
@@ -951,7 +951,7 @@ function OrderDetailsContent() {
 
 export default function OrderDetailsPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F7F7F5]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <OrderDetailsContent />
     </Suspense>
   );

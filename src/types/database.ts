@@ -1,4 +1,6 @@
-export type StaffRole = "admin" | "manager" | "cashier" | "waiter" | "kitchen" | "rider";
+export const STAFF_ROLES = ["admin", "cashier", "waiter", "kitchen", "rider"] as const;
+
+export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export type OrderType = "dine_in" | "takeaway" | "delivery";
 
@@ -76,7 +78,7 @@ export interface Profile {
   full_name: string;
   email: string | null;
   phone: string | null;
-  role: StaffRole;
+  role: StaffRole | null;
   is_active: boolean;
   avatar_url: string | null;
   created_at: string;

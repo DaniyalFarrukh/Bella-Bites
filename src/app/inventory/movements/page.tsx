@@ -74,7 +74,7 @@ export default function StockMovementsPage() {
         <button
           type="button"
           onClick={exportCsv}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-semibold text-[#181817]"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-xs font-semibold text-foreground"
         >
           <Download className="h-3.5 w-3.5" /> Export CSV
         </button>
@@ -91,7 +91,7 @@ export default function StockMovementsPage() {
             type="button"
             onClick={() => setTypeFilter(t)}
             className={`rounded-xl px-3 py-1.5 text-xs font-semibold capitalize ${
-              typeFilter === t ? "bg-[#C9331A] text-white" : "border border-black/[0.08] bg-white text-[#181817]"
+              typeFilter === t ? "bg-brand text-white" : "border border-black/[0.08] bg-white text-foreground"
             }`}
           >
             {t.replace("_", " ")}
@@ -107,7 +107,7 @@ export default function StockMovementsPage() {
         <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+              <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Date</th>
                   <th className="px-4 py-3 font-semibold">Ingredient</th>
@@ -121,19 +121,19 @@ export default function StockMovementsPage() {
               </thead>
               <tbody className="divide-y divide-black/[0.05]">
                 {filtered.map((m) => (
-                  <tr key={m.id} className="hover:bg-[#F7F7F5]/50">
-                    <td className="px-4 py-3 text-[#84817B]">
+                  <tr key={m.id} className="hover:bg-background/50">
+                    <td className="px-4 py-3 text-ink-muted">
                       {new Date(m.created_at).toLocaleString("en-PK", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
                     </td>
-                    <td className="px-4 py-3 font-semibold text-[#181817]">{m.ingredients?.name || "—"}</td>
+                    <td className="px-4 py-3 font-semibold text-foreground">{m.ingredients?.name || "—"}</td>
                     <td className="px-4 py-3"><StatusBadge status={m.movement_type} /></td>
-                    <td className="px-4 py-3 text-right text-[#84817B]">{Number(m.previous_quantity)} {m.unit_code}</td>
+                    <td className="px-4 py-3 text-right text-ink-muted">{Number(m.previous_quantity)} {m.unit_code}</td>
                     <td className={`px-4 py-3 text-right font-semibold ${Number(m.movement_quantity) < 0 ? "text-rose-700" : "text-emerald-700"}`}>
                       {Number(m.movement_quantity) > 0 ? "+" : ""}{Number(m.movement_quantity)} {m.unit_code}
                     </td>
                     <td className="px-4 py-3 text-right font-semibold">{Number(m.resulting_quantity)} {m.unit_code}</td>
                     <td className="px-4 py-3 text-right">{formatPKR(m.total_cost)}</td>
-                    <td className="px-4 py-3 text-[#595753]">{m.reason}</td>
+                    <td className="px-4 py-3 text-ink-secondary">{m.reason}</td>
                   </tr>
                 ))}
               </tbody>

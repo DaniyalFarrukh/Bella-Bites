@@ -197,7 +197,7 @@ export default function ReservationsPage() {
         <button
           type="button"
           onClick={() => setCreateOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white"
         >
           <Plus className="h-4 w-4" /> New Reservation
         </button>
@@ -240,8 +240,8 @@ export default function ReservationsPage() {
                 onClick={() => setStatusFilter(tab.key)}
                 className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
                   statusFilter === tab.key
-                    ? "bg-[#181817] text-white"
-                    : "border border-black/[0.08] bg-white text-[#595753] hover:bg-[#ECEBE7]"
+                    ? "bg-foreground text-white"
+                    : "border border-black/[0.08] bg-white text-ink-secondary hover:bg-subtle"
                 }`}
               >
                 {tab.label} ({tab.count})
@@ -251,7 +251,7 @@ export default function ReservationsPage() {
           <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+              <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Code</th>
                   <th className="px-4 py-3 font-semibold">Guest</th>
@@ -270,21 +270,21 @@ export default function ReservationsPage() {
                     return true;
                   })
                   .map((r) => (
-                  <tr key={r.id} className="hover:bg-[#F7F7F5]/50">
-                    <td className="px-4 py-3 font-semibold text-[#C9331A]">{r.reservation_code}</td>
+                  <tr key={r.id} className="hover:bg-background/50">
+                    <td className="px-4 py-3 font-semibold text-brand">{r.reservation_code}</td>
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-[#181817]">{r.customer_name}</div>
-                      <div className="text-[11px] text-[#84817B]">{r.customer_phone}</div>
+                      <div className="font-semibold text-foreground">{r.customer_name}</div>
+                      <div className="text-[11px] text-ink-muted">{r.customer_phone}</div>
                     </td>
                     <td className="px-4 py-3 font-semibold">
                       {r.restaurant_tables?.table_number || "—"}
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1.5">
-                        <CalendarClock className="h-3.5 w-3.5 text-[#181817]" />
+                        <CalendarClock className="h-3.5 w-3.5 text-foreground" />
                         {r.reservation_date} at {r.start_time.slice(0, 5)}
                       </div>
-                      <div className="text-[11px] text-[#84817B]">{r.duration_minutes} min</div>
+                      <div className="text-[11px] text-ink-muted">{r.duration_minutes} min</div>
                     </td>
                     <td className="px-4 py-3">{r.guests_count}</td>
                     <td className="px-4 py-3"><StatusBadge status={r.status} /></td>
@@ -295,7 +295,7 @@ export default function ReservationsPage() {
                             {r.table_id && (
                               <Link
                                 href={`/orders/new?type=dine_in&tableId=${r.table_id}&name=${encodeURIComponent(r.customer_name)}&phone=${encodeURIComponent(r.customer_phone || "")}`}
-                                className="inline-flex h-8 items-center rounded-lg bg-[#C9331A] px-3 text-[12px] font-semibold text-white hover:bg-[#AE2912]"
+                                className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-[12px] font-semibold text-white hover:bg-brand-hover"
                               >
                                 Take order
                               </Link>
@@ -304,7 +304,7 @@ export default function ReservationsPage() {
                               type="button"
                               disabled={busy}
                               onClick={() => updateStatus(r, "completed")}
-                              className="inline-flex h-8 items-center rounded-lg border border-black/[0.12] bg-white px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F1F0EC] disabled:opacity-50"
+                              className="inline-flex h-8 items-center rounded-lg border border-black/[0.12] bg-white px-2.5 text-[12px] font-medium text-foreground hover:bg-subtle disabled:opacity-50"
                             >
                               Complete
                             </button>
@@ -315,7 +315,7 @@ export default function ReservationsPage() {
                             <button
                               type="button"
                               onClick={() => updateStatus(r, "seated")}
-                              className="rounded-lg bg-[#C9331A] px-2.5 py-1 text-[11px] font-semibold text-white"
+                              className="rounded-lg bg-brand px-2.5 py-1 text-[11px] font-semibold text-white"
                             >
                               Seat
                             </button>
@@ -393,7 +393,7 @@ export default function ReservationsPage() {
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setCreateOpen(false)} className="rounded-xl border border-black/[0.08] px-4 py-2 font-semibold">Cancel</button>
-            <button type="submit" disabled={busy} className="rounded-xl bg-[#C9331A] px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Saving..." : "Confirm Reservation"}</button>
+            <button type="submit" disabled={busy} className="rounded-xl bg-brand px-4 py-2 font-semibold text-white disabled:opacity-50">{busy ? "Saving..." : "Confirm Reservation"}</button>
           </div>
         </form>
       </Modal>

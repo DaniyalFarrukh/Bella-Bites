@@ -49,7 +49,7 @@ export default function PurchasesPage() {
       title="Purchases"
       subtitle={`Purchase history & spending • Total recorded: ${formatPKR(totalSpend)}`}
       actions={
-        <Link href="/inventory/receiving" className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-2 text-xs font-semibold text-white">
+        <Link href="/inventory/receiving" className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white">
           <ArrowDownToLine className="h-3.5 w-3.5" /> Receive Stock Purchase
         </Link>
       }
@@ -63,7 +63,7 @@ export default function PurchasesPage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+            <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
               <tr>
                 <th className="px-4 py-3 font-semibold">PO #</th>
                 <th className="px-4 py-3 font-semibold">Supplier</th>
@@ -76,9 +76,9 @@ export default function PurchasesPage() {
             <tbody className="divide-y divide-black/[0.05]">
               {purchases.map((p) => (
                 <tr key={p.id}>
-                  <td className="px-4 py-3 font-semibold text-[#C9331A]">{p.purchase_number}</td>
+                  <td className="px-4 py-3 font-semibold text-brand">{p.purchase_number}</td>
                   <td className="px-4 py-3">{p.suppliers?.name || "—"}</td>
-                  <td className="px-4 py-3 font-mono text-[11px] text-[#84817B]">{p.reference_no || "—"}</td>
+                  <td className="px-4 py-3 font-mono text-[11px] text-ink-muted">{p.reference_no || "—"}</td>
                   <td className="px-4 py-3">{p.purchase_date}</td>
                   <td className="px-4 py-3"><StatusBadge status={p.status} /></td>
                   <td className="px-4 py-3 text-right font-semibold">{formatPKR(p.total_amount)}</td>

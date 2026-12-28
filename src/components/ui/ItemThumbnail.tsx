@@ -534,7 +534,7 @@ export function ItemThumbnail({
       {visual.tag && size !== "lg" && (
         <span
           className={`absolute -bottom-1 -right-1 rounded px-1 py-[1px] text-[8px] font-bold leading-none text-white ${
-            visual.tagBg || "bg-[#181817]"
+            visual.tagBg || "bg-foreground"
           }`}
         >
           {visual.tag}

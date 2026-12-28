@@ -125,7 +125,7 @@ describe("Payments, Manual Verification & Rider Settlements", () => {
     expect(res.balanceDue).toBe(200);
   });
 
-  it("flags partial rider cash settlement and discrepancies for manager review", () => {
+  it("flags partial rider cash settlement and discrepancies for review", () => {
     const partial = evaluateRiderSettlement({
       expectedCash: 2150,
       reportedCash: 2150,
@@ -133,7 +133,7 @@ describe("Payments, Manual Verification & Rider Settlements", () => {
     });
     expect(partial.discrepancy).toBe(-650);
     expect(partial.status).toBe("discrepancy");
-    expect(partial.needsManagerReview).toBe(true);
+    expect(partial.needsReview).toBe(true);
 
     const exact = evaluateRiderSettlement({
       expectedCash: 2150,
@@ -141,7 +141,7 @@ describe("Payments, Manual Verification & Rider Settlements", () => {
       receivedCash: 2150,
     });
     expect(exact.status).toBe("settled");
-    expect(exact.needsManagerReview).toBe(false);
+    expect(exact.needsReview).toBe(false);
   });
 
   it("generates the Bella Bites payment reminder template", () => {

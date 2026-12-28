@@ -171,7 +171,7 @@ export default function RidersPage() {
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} /> Add rider
         </button>
@@ -199,7 +199,7 @@ export default function RidersPage() {
         />
       ) : (
         <div className="bg-white">
-          <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-4 border-b border-black/[0.08] px-4 py-2 text-[12px] font-medium text-[#84817B] sm:grid">
+          <div className="hidden grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1.2fr)] items-center gap-4 border-b border-black/[0.08] px-4 py-2 text-[12px] font-medium text-ink-muted sm:grid">
             <div>Rider</div>
             <div>Phone</div>
             <div>Status</div>
@@ -231,7 +231,7 @@ export default function RidersPage() {
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-[14px] font-medium text-[#181817]">
+                      <span className="truncate text-[14px] font-medium text-foreground">
                         {r.full_name}
                       </span>
                       <span
@@ -244,16 +244,16 @@ export default function RidersPage() {
                         {r.profile_id ? "Login ready" : "No login"}
                       </span>
                     </div>
-                    <div className="truncate text-[12px] text-[#84817B]">
+                    <div className="truncate text-[12px] text-ink-muted">
                       {r.vehicle_info || "No bike number"}
                     </div>
                   </div>
                   <div>
                     <a
                       href={`tel:${r.phone.replace(/\s+/g, "")}`}
-                      className="inline-flex items-center gap-1.5 text-[13px] text-[#181817] hover:text-[#C9331A]"
+                      className="inline-flex items-center gap-1.5 text-[13px] text-foreground hover:text-brand"
                     >
-                      <Phone className="h-3.5 w-3.5 text-[#84817B]" strokeWidth={1.6} />
+                      <Phone className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.6} />
                       {r.phone}
                     </a>
                   </div>
@@ -261,7 +261,7 @@ export default function RidersPage() {
                     <span
                       className={`text-[13px] font-medium ${
                         isOffline
-                          ? "text-[#84817B]"
+                          ? "text-ink-muted"
                           : dispatched.length > 0
                           ? "text-rose-700"
                           : isReturning
@@ -290,7 +290,7 @@ export default function RidersPage() {
                         onClick={() =>
                           setRiderAvailability(r, isOffline ? "available" : "offline")
                         }
-                        className="inline-flex h-8 items-center rounded-lg border border-black/[0.12] bg-white px-2.5 text-[12px] font-medium text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817] disabled:opacity-60"
+                        className="inline-flex h-8 items-center rounded-lg border border-black/[0.12] bg-white px-2.5 text-[12px] font-medium text-ink-secondary hover:bg-subtle hover:text-foreground disabled:opacity-60"
                       >
                         {isOffline ? "Mark on duty" : "Mark off duty"}
                       </button>
@@ -311,7 +311,7 @@ export default function RidersPage() {
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -321,7 +321,7 @@ export default function RidersPage() {
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+92 3xx..."
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
           <div>
@@ -330,15 +330,15 @@ export default function RidersPage() {
               value={vehicle}
               onChange={(e) => setVehicle(e.target.value)}
               placeholder="Honda CD 70 (MNS-...)"
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
-          <div className="space-y-2.5 rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-3">
-            <div className="text-[12px] font-semibold text-[#181817]">
+          <div className="space-y-2.5 rounded-xl border border-black/[0.08] bg-background p-3">
+            <div className="text-[12px] font-semibold text-foreground">
               Rider phone login (1-click setup)
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 Email (optional — fill to create login)
               </label>
               <input
@@ -346,11 +346,11 @@ export default function RidersPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="rider@bellabite.pk"
-                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-brand"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 Temporary password (min 8 chars)
               </label>
               <input
@@ -358,7 +358,7 @@ export default function RidersPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 8 characters"
-                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-brand"
               />
             </div>
           </div>
@@ -373,7 +373,7 @@ export default function RidersPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {submitting ? "Saving..." : "Save rider"}
             </button>

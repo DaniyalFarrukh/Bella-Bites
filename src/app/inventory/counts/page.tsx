@@ -153,7 +153,7 @@ export default function PhysicalStockCountsPage() {
             type="button"
             disabled={bulkSaving}
             onClick={handleBulkSave}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover disabled:opacity-50"
           >
             <ClipboardCheck className="h-4 w-4" />
             {bulkSaving ? "Saving..." : `Save all changed (${changedEntries.length})`}
@@ -164,7 +164,7 @@ export default function PhysicalStockCountsPage() {
       {!isConfigured && <SetupBanner />}
       <SectionTabs tabs={INVENTORY_TABS} />
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-black/[0.08] bg-white px-4 py-2.5 text-[13px]">
-        <span className="text-[#595753]">
+        <span className="text-ink-secondary">
           Enter opening or physical quantities below, then tap <strong>Save all changed</strong> to update all 125 items in one step.
         </span>
         <input
@@ -182,7 +182,7 @@ export default function PhysicalStockCountsPage() {
       ) : (
         <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-black/[0.08] bg-[#F7F7F5] text-[#84817B]">
+            <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
               <tr>
                 <th className="px-4 py-3 font-semibold">Ingredient</th>
                 <th className="px-4 py-3 font-semibold">System Qty</th>
@@ -198,7 +198,7 @@ export default function PhysicalStockCountsPage() {
                 const diff = physStr !== "" ? Number(physStr) - Number(ing.current_quantity) : 0;
                 return (
                   <tr key={ing.id}>
-                    <td className="px-4 py-3 font-semibold text-[#181817]">{ing.name}</td>
+                    <td className="px-4 py-3 font-semibold text-foreground">{ing.name}</td>
                     <td className="px-4 py-3">{Number(ing.current_quantity)} {ing.base_unit_code}</td>
                     <td className="px-4 py-3">
                       <input
@@ -211,7 +211,7 @@ export default function PhysicalStockCountsPage() {
                         className="w-28 rounded-lg border border-black/[0.08] px-2 py-1"
                       />
                     </td>
-                    <td className={`px-4 py-3 font-semibold ${diff < 0 ? "text-rose-700" : diff > 0 ? "text-emerald-700" : "text-[#84817B]"}`}>
+                    <td className={`px-4 py-3 font-semibold ${diff < 0 ? "text-rose-700" : diff > 0 ? "text-emerald-700" : "text-ink-muted"}`}>
                       {physStr === "" ? "—" : `${diff > 0 ? "+" : ""}${diff.toFixed(2)} ${ing.base_unit_code}`}
                     </td>
                     <td className="px-4 py-3">
@@ -227,7 +227,7 @@ export default function PhysicalStockCountsPage() {
                         type="button"
                         disabled={busyId === ing.id}
                         onClick={() => requestAdjustment(ing)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#C9331A] px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
                       >
                         <ClipboardCheck className="h-3 w-3" /> Adjust
                       </button>
@@ -247,7 +247,7 @@ export default function PhysicalStockCountsPage() {
       >
         {confirmIng && (
           <div className="space-y-4 text-[13px]">
-            <p className="text-[#595753]">
+            <p className="text-ink-secondary">
               Update <strong>{confirmIng.name}</strong> from{" "}
               <strong>
                 {Number(confirmIng.current_quantity)} {confirmIng.base_unit_code}
@@ -270,7 +270,7 @@ export default function PhysicalStockCountsPage() {
                 type="button"
                 disabled={busyId === confirmIng.id}
                 onClick={() => applyAdjustment(confirmIng)}
-                className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+                className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
               >
                 {busyId === confirmIng.id ? "Adjusting..." : "Confirm adjustment"}
               </button>

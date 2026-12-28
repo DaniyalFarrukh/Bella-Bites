@@ -177,15 +177,15 @@ export default function ShiftsPage() {
           <button
             type="button"
             onClick={loadData}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
-            <RefreshCw className="h-3.5 w-3.5 text-[#595753]" strokeWidth={1.6} /> Refresh
+            <RefreshCw className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.6} /> Refresh
           </button>
           {!activeShift ? (
             <button
               type="button"
               onClick={() => setOpenModal(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
             >
               <Play className="h-3.5 w-3.5" strokeWidth={2} /> Open shift
             </button>
@@ -196,7 +196,7 @@ export default function ShiftsPage() {
                 setCountedCash(String(expectedDrawerCash));
                 setCloseModal(true);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#181817] px-3.5 text-[13px] font-medium text-white hover:bg-[#2F2E2C]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-foreground px-3.5 text-[13px] font-medium text-white hover:bg-navy"
             >
               <Lock className="h-3.5 w-3.5" strokeWidth={1.8} /> Close shift (Z-Report)
             </button>
@@ -230,20 +230,20 @@ export default function ShiftsPage() {
                   </span>
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="text-[16px] font-semibold text-[#181817]">
+                      <h2 className="text-[16px] font-semibold text-foreground">
                         {activeShift.shift_number}
                       </h2>
                       <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
                         Open
                       </span>
                     </div>
-                    <p className="text-[12px] text-[#84817B]">
+                    <p className="text-[12px] text-ink-muted">
                       Started {new Date(activeShift.opened_at).toLocaleString("en-PK")}
                     </p>
                   </div>
                 </div>
                 <div className="text-right">
-                  <div className="text-[12px] text-[#84817B]">Expected in drawer</div>
+                  <div className="text-[12px] text-ink-muted">Expected in drawer</div>
                   <div className="text-[24px] font-semibold tabular-nums text-emerald-800">
                     {formatPKR(expectedDrawerCash)}
                   </div>
@@ -265,7 +265,7 @@ export default function ShiftsPage() {
                 <button
                   type="button"
                   onClick={() => setOpenModal(true)}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-[13px] font-medium text-white"
                 >
                   <Play className="h-3.5 w-3.5" /> Open shift
                 </button>
@@ -276,14 +276,14 @@ export default function ShiftsPage() {
           {/* Closed Shift History (Z-Reports) */}
           {closedShifts.length > 0 && (
             <section className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
-              <div className="border-b border-black/[0.08] bg-[#F7F7F5] px-4 py-3">
-                <h2 className="text-[14px] font-semibold text-[#181817]">
+              <div className="border-b border-black/[0.08] bg-background px-4 py-3">
+                <h2 className="text-[14px] font-semibold text-foreground">
                   Shift history (Z-Reports)
                 </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-black/[0.08] text-[12px] text-[#84817B]">
+                  <thead className="border-b border-black/[0.08] text-[12px] text-ink-muted">
                     <tr>
                       <th className="px-4 py-2.5 font-medium">Shift #</th>
                       <th className="px-4 py-2.5 font-medium">Opened / Closed</th>
@@ -299,12 +299,12 @@ export default function ShiftsPage() {
                       const diff = Number(s.cash_difference || 0);
                       return (
                         <tr key={s.id}>
-                          <td className="px-4 py-3 font-semibold text-[#181817]">
+                          <td className="px-4 py-3 font-semibold text-foreground">
                             {s.shift_number}
                           </td>
-                          <td className="px-4 py-3 text-[12px] text-[#595753]">
+                          <td className="px-4 py-3 text-[12px] text-ink-secondary">
                             <div>{new Date(s.opened_at).toLocaleString("en-PK")}</div>
-                            <div className="text-[#84817B]">
+                            <div className="text-ink-muted">
                               {s.closed_at ? new Date(s.closed_at).toLocaleString("en-PK") : "—"}
                             </div>
                           </td>
@@ -375,7 +375,7 @@ export default function ShiftsPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {busy ? "Opening..." : "Open shift"}
             </button>
@@ -423,7 +423,7 @@ export default function ShiftsPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-9 rounded-lg bg-[#181817] px-4 font-medium text-white hover:bg-[#2F2E2C] disabled:opacity-50"
+              className="h-9 rounded-lg bg-foreground px-4 font-medium text-white hover:bg-navy disabled:opacity-50"
             >
               {busy ? "Closing..." : "Confirm & close shift"}
             </button>
@@ -436,9 +436,9 @@ export default function ShiftsPage() {
 
 function StatBox({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-[#F7F7F5] px-3.5 py-3">
-      <div className="text-[12px] text-[#84817B]">{label}</div>
-      <div className="mt-1 text-[16px] font-semibold tabular-nums text-[#181817]">{value}</div>
+    <div className="rounded-xl bg-background px-3.5 py-3">
+      <div className="text-[12px] text-ink-muted">{label}</div>
+      <div className="mt-1 text-[16px] font-semibold tabular-nums text-foreground">{value}</div>
     </div>
   );
 }

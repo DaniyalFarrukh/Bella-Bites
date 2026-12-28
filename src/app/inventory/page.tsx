@@ -497,7 +497,7 @@ export default function InventoryPage() {
         <button
           type="button"
           onClick={() => setAddOpen(true)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} /> Add ingredient
         </button>
@@ -522,14 +522,14 @@ export default function InventoryPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search ingredient or category"
-          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817] outline-none placeholder:text-[#84817B] focus:border-[#C9331A] sm:max-w-xs"
+          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-foreground outline-none placeholder:text-ink-muted focus:border-brand sm:max-w-xs"
         />
 
         {groupedCategories.length > 0 && (
           <button
             type="button"
             onClick={handleToggleAll}
-            className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#595753] hover:bg-[#F1F0EC] hover:text-[#181817]"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-ink-secondary hover:bg-subtle hover:text-foreground"
           >
             {anyOpen ? "Collapse all" : "Expand all"}
           </button>
@@ -546,8 +546,8 @@ export default function InventoryPage() {
           }}
           className={`inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition-colors ${
             !filterLow && selectedCategory === "all"
-              ? "bg-[#181817] text-white"
-              : "text-[#595753] hover:bg-[#ECEBE7]"
+              ? "bg-foreground text-white"
+              : "text-ink-secondary hover:bg-subtle"
           }`}
         >
           All ({ingredients.length})
@@ -558,10 +558,10 @@ export default function InventoryPage() {
           onClick={() => setFilterLow((prev) => !prev)}
           className={`inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition-colors ${
             filterLow
-              ? "bg-[#C9331A] text-white"
+              ? "bg-brand text-white"
               : lowStockCount > 0
               ? "bg-rose-50 text-rose-700 hover:bg-rose-100"
-              : "text-[#595753] hover:bg-[#ECEBE7]"
+              : "text-ink-secondary hover:bg-subtle"
           }`}
         >
           Low stock ({lowStockCount})
@@ -581,8 +581,8 @@ export default function InventoryPage() {
               onClick={() => setSelectedCategory(active ? "all" : cat)}
               className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
                 active
-                  ? "bg-[#181817] text-white"
-                  : "text-[#595753] hover:bg-[#ECEBE7]"
+                  ? "bg-foreground text-white"
+                  : "text-ink-secondary hover:bg-subtle"
               }`}
             >
               <span
@@ -608,7 +608,7 @@ export default function InventoryPage() {
                 setFilterLow(false);
                 setSelectedCategory("all");
               }}
-              className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817]"
+              className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-foreground"
             >
               Reset filters
             </button>
@@ -618,7 +618,7 @@ export default function InventoryPage() {
         <div>
           {/* Sticky column labels shown ONCE at top, aligned with every card */}
           <div
-            className={`${ROW_GRID} sticky top-16 z-20 mb-2 border-b border-black/[0.08] bg-[#F7F7F5]/95 px-4 py-2 text-[12px] font-medium text-[#84817B] backdrop-blur`}
+            className={`${ROW_GRID} sticky top-16 z-20 mb-2 border-b border-black/[0.08] bg-background/95 px-4 py-2 text-[12px] font-medium text-ink-muted backdrop-blur`}
           >
             <div>Ingredient</div>
             <div>In stock</div>
@@ -649,9 +649,9 @@ export default function InventoryPage() {
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       {open ? (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} />
                       ) : (
-                        <ChevronRight className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} />
                       )}
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${theme.iconBg}`}
@@ -659,10 +659,10 @@ export default function InventoryPage() {
                         <Icon className="h-4 w-4" strokeWidth={1.8} />
                       </span>
                       <div className="flex min-w-0 items-baseline gap-2.5">
-                        <h2 className="truncate text-[18px] font-semibold leading-tight text-[#181817]">
+                        <h2 className="truncate text-[18px] font-semibold leading-tight text-foreground">
                           {categoryName}
                         </h2>
-                        <span className="shrink-0 text-[13px] font-normal text-[#84817B]">
+                        <span className="shrink-0 text-[13px] font-normal text-ink-muted">
                           {items.length} item{items.length === 1 ? "" : "s"}
                         </span>
                       </div>
@@ -687,9 +687,9 @@ export default function InventoryPage() {
                             key={ing.id}
                             type="button"
                             onClick={() => openIngredientDetails(ing)}
-                            className={`${ROW_GRID} min-h-[52px] w-full px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-[#F7F7F5]`}
+                            className={`${ROW_GRID} min-h-[52px] w-full px-4 py-1.5 text-left text-[13px] transition-colors hover:bg-background`}
                           >
-                            <div className="flex min-w-0 items-center gap-2.5 pl-4 font-normal text-[#181817] sm:pl-6">
+                            <div className="flex min-w-0 items-center gap-2.5 pl-4 font-normal text-foreground sm:pl-6">
                               <ItemThumbnail
                                 name={ing.name}
                                 category={ing.category}
@@ -702,12 +702,12 @@ export default function InventoryPage() {
                               className={`tabular-nums ${
                                 isLow
                                   ? "font-medium text-rose-700"
-                                  : "font-normal text-[#181817]"
+                                  : "font-normal text-foreground"
                               }`}
                             >
                               {formatSingleUnit(ing.current_quantity, ing.base_unit_code)}
                             </div>
-                            <div className="font-normal tabular-nums text-[#84817B]">
+                            <div className="font-normal tabular-nums text-ink-muted">
                               {formatSingleUnit(ing.minimum_stock_level, ing.base_unit_code)}
                             </div>
                             <div className="text-right">
@@ -737,7 +737,7 @@ export default function InventoryPage() {
       >
         {selectedIngredient && (
           <div className="space-y-3 text-[13px]">
-            <div className="flex items-center justify-between gap-3 rounded-xl bg-[#F7F7F5] p-3">
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-background p-3">
               <div className="flex items-center gap-3">
                 {(() => {
                   const resolved = resolveItemPhoto(
@@ -753,7 +753,7 @@ export default function InventoryPage() {
                           setLightboxIng({ ing: selectedIngredient, src: resolved })
                         }
                         title="Open & rotate photo"
-                        className="shrink-0 rounded-xl transition-[box-shadow,opacity] duration-150 hover:opacity-90 hover:ring-2 hover:ring-[#C9331A]/30"
+                        className="shrink-0 rounded-xl transition-[box-shadow,opacity] duration-150 hover:opacity-90 hover:ring-2 hover:ring-brand/30"
                       >
                         <ItemThumbnail
                           name={selectedIngredient.name}
@@ -773,17 +773,17 @@ export default function InventoryPage() {
                     />
                   );
                 })()}
-                <div className="text-[12px] text-[#595753]">
+                <div className="text-[12px] text-ink-secondary">
                   {selectedIngredient.image_url ? "Tap photo to view or rotate" : "Default icon shown"}
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
                 <label
-                  className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] font-medium text-[#181817] hover:bg-[#F1F0EC] ${
+                  className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] font-medium text-foreground hover:bg-subtle ${
                     uploadingPhoto ? "pointer-events-none opacity-50" : ""
                   }`}
                 >
-                  <ImagePlus className="h-3.5 w-3.5 text-[#595753]" />
+                  <ImagePlus className="h-3.5 w-3.5 text-ink-secondary" />
                   {selectedIngredient.image_url ? "Change" : "Add photo"}
                   <input
                     type="file"
@@ -813,64 +813,64 @@ export default function InventoryPage() {
             </div>
             <div className="grid grid-cols-2 gap-3 border-b border-black/[0.08] pb-3">
               <div>
-                <div className="text-[12px] text-[#84817B]">In stock (exact)</div>
-                <div className="mt-0.5 font-semibold tabular-nums text-[#181817]">
+                <div className="text-[12px] text-ink-muted">In stock (exact)</div>
+                <div className="mt-0.5 font-semibold tabular-nums text-foreground">
                   {Number(selectedIngredient.current_quantity).toLocaleString("en-PK")}{" "}
                   {selectedIngredient.base_unit_code}
                 </div>
               </div>
               <div>
-                <div className="text-[12px] text-[#84817B]">Minimum level</div>
-                <div className="mt-0.5 font-medium tabular-nums text-[#181817]">
+                <div className="text-[12px] text-ink-muted">Minimum level</div>
+                <div className="mt-0.5 font-medium tabular-nums text-foreground">
                   {Number(selectedIngredient.minimum_stock_level).toLocaleString("en-PK")}{" "}
                   {selectedIngredient.base_unit_code}
                 </div>
               </div>
               <div>
-                <div className="text-[12px] text-[#84817B]">Category</div>
-                <div className="mt-0.5 font-medium text-[#181817]">
+                <div className="text-[12px] text-ink-muted">Category</div>
+                <div className="mt-0.5 font-medium text-foreground">
                   {selectedIngredient.category}
                 </div>
               </div>
               <div>
-                <div className="text-[12px] text-[#84817B]">Supplier</div>
-                <div className="mt-0.5 font-medium text-[#181817]">
+                <div className="text-[12px] text-ink-muted">Supplier</div>
+                <div className="mt-0.5 font-medium text-foreground">
                   {selectedIngredient.suppliers?.name || "—"}
                 </div>
               </div>
               <div>
-                <div className="text-[12px] text-[#84817B]">Last purchase cost</div>
-                <div className="mt-0.5 font-medium tabular-nums text-[#181817]">
+                <div className="text-[12px] text-ink-muted">Last purchase cost</div>
+                <div className="mt-0.5 font-medium tabular-nums text-foreground">
                   {formatPKR(selectedIngredient.last_purchase_cost)} /{" "}
                   {selectedIngredient.purchase_unit_code}
                 </div>
               </div>
               <div>
-                <div className="text-[12px] text-[#84817B]">Item code</div>
-                <div className="mt-0.5 font-mono text-[12px] text-[#595753]">
+                <div className="text-[12px] text-ink-muted">Item code</div>
+                <div className="mt-0.5 font-mono text-[12px] text-ink-secondary">
                   {selectedIngredient.sku || "—"}
                 </div>
               </div>
             </div>
             <form
               onSubmit={handleQuickAddStock}
-              className="space-y-2.5 rounded-xl border border-black/[0.08] bg-[#F7F7F5] p-3.5"
+              className="space-y-2.5 rounded-xl border border-black/[0.08] bg-background p-3.5"
             >
               <div className="flex items-center justify-between gap-2">
-                <div className="text-[13px] font-semibold text-[#181817]">
+                <div className="text-[13px] font-semibold text-foreground">
                   Add stock right here
                 </div>
                 <Link
                   href={`/inventory/receiving?ingredientId=${selectedIngredient.id}`}
                   onClick={() => setSelectedIngredient(null)}
-                  className="text-[12px] font-medium text-[#595753] hover:text-[#C9331A] hover:underline"
+                  className="text-[12px] font-medium text-ink-secondary hover:text-brand hover:underline"
                 >
                   Full form
                 </Link>
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#595753]">
+                  <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
                     Quantity
                   </label>
                   <input
@@ -881,11 +881,11 @@ export default function InventoryPage() {
                     value={quickQty}
                     onChange={(e) => setQuickQty(e.target.value)}
                     placeholder="e.g. 5"
-                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[13px] tabular-nums outline-none focus:border-[#C9331A]"
+                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[13px] tabular-nums outline-none focus:border-brand"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#595753]">
+                  <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
                     Unit
                   </label>
                   <select
@@ -901,7 +901,7 @@ export default function InventoryPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-medium text-[#595753]">
+                  <label className="mb-1 block text-[11px] font-medium text-ink-secondary">
                     Cost / {quickUnit}
                   </label>
                   <input
@@ -910,7 +910,7 @@ export default function InventoryPage() {
                     min="0"
                     value={quickCost}
                     onChange={(e) => setQuickCost(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[13px] tabular-nums outline-none focus:border-[#C9331A]"
+                    className="h-9 w-full rounded-lg border border-black/[0.12] bg-white px-2.5 text-[13px] tabular-nums outline-none focus:border-brand"
                   />
                 </div>
               </div>
@@ -925,7 +925,7 @@ export default function InventoryPage() {
                 <button
                   type="submit"
                   disabled={quickBusy}
-                  className="inline-flex h-9 items-center rounded-lg bg-[#C9331A] px-4 font-semibold text-white hover:bg-[#AE2912] disabled:opacity-60"
+                  className="inline-flex h-9 items-center rounded-lg bg-brand px-4 font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                 >
                   {quickBusy ? "Adding..." : "+ Add to stock"}
                 </button>
@@ -945,7 +945,7 @@ export default function InventoryPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Chicken Fillet"
-              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+              className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -957,7 +957,7 @@ export default function InventoryPage() {
                   setCategory(e.target.value);
                   if (e.target.value !== "__new__") setNewCategoryName("");
                 }}
-                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-[#C9331A]"
+                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
               >
                 {allCategories.map((cat) => (
                   <option key={cat} value={cat}>
@@ -978,7 +978,7 @@ export default function InventoryPage() {
                     setNewSupplierPhone("");
                   }
                 }}
-                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-[#C9331A]"
+                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
               >
                 <option value="">None</option>
                 {suppliers.map((s) => (
@@ -992,8 +992,8 @@ export default function InventoryPage() {
           </div>
 
           {category === "__new__" && (
-            <div className="rounded-lg border border-black/[0.08] bg-[#F7F7F5] p-2.5">
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+            <div className="rounded-lg border border-black/[0.08] bg-background p-2.5">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 New category name
               </label>
               <input
@@ -1002,15 +1002,15 @@ export default function InventoryPage() {
                 value={newCategoryName}
                 onChange={(e) => setNewCategoryName(e.target.value)}
                 placeholder="e.g. Seafood, Frozen Items"
-                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-brand"
               />
             </div>
           )}
 
           {supplierId === "__new__" && (
-            <div className="grid grid-cols-2 gap-2 rounded-lg border border-black/[0.08] bg-[#F7F7F5] p-2.5">
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-black/[0.08] bg-background p-2.5">
               <div>
-                <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                   New supplier name
                 </label>
                 <input
@@ -1018,11 +1018,11 @@ export default function InventoryPage() {
                   value={newSupplierName}
                   onChange={(e) => setNewSupplierName(e.target.value)}
                   placeholder="e.g. Mansehra Farms"
-                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-brand"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+                <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                   Phone number
                 </label>
                 <input
@@ -1030,7 +1030,7 @@ export default function InventoryPage() {
                   value={newSupplierPhone}
                   onChange={(e) => setNewSupplierPhone(e.target.value)}
                   placeholder="03xx-xxxxxxx"
-                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-[#C9331A]"
+                  className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] outline-none focus:border-brand"
                 />
               </div>
             </div>
@@ -1117,7 +1117,7 @@ export default function InventoryPage() {
             </button>
             <button
               type="submit"
-              className="h-9 rounded-lg bg-[#C9331A] px-4 font-medium text-white hover:bg-[#AE2912]"
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover"
             >
               Save ingredient
             </button>

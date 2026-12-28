@@ -6,7 +6,7 @@ import type { PaymentMethod, PaymentStatus } from "@/types/database";
  * IMPORTANT: No unapproved or simulated payment API calls are made here.
  * Until official merchant credentials and provider API access are provisioned
  * in server environment variables, ALL digital payments MUST go through the
- * manual verification workflow by an authorized Manager or Admin.
+ * manual verification workflow by an authorized admin.
  */
 export interface PaymentVerificationRequest {
   provider: Extract<PaymentMethod, "easypaisa" | "jazzcash" | "bank_transfer">;

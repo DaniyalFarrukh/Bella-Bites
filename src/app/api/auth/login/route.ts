@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { z } from "zod";
-import { getDefaultRouteForRole } from "@/lib/auth/permissions";
+import { getDefaultRouteForRole, isStaffRole } from "@/lib/auth/permissions";
 import { getSupabaseEnv } from "@/lib/supabase/config";
-import type { StaffRole } from "@/types/database";
+import { STAFF_ROLES } from "@/types/database";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Please enter a valid email address.").max(254),
   password: z.string().min(1, "Please enter your password.").max(256),
+  role: z.enum(STAFF_ROLES, "Select a valid staff role.").optional(),
 });
 
 // Lightweight per-IP/email sliding-window rate limiter (10 attempts per 5 minutes)
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email, password } = parsed.data;
+    const { email, password, role: selectedRole } = parsed.data;
     const ip =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
       request.headers.get("x-real-ip") ||
@@ -105,10 +106,19 @@ export async function POST(request: NextRequest) {
       .eq("id", data.user.id)
       .maybeSingle();
 
-    if (!profileRow || !profileRow.is_active) {
-      await supabase.auth.signOut();
+    const role = profileRow?.role;
+    if (!profileRow?.is_active || !isStaffRole(role)) {
+      await supabase.auth.signOut({ scope: "local" });
       return NextResponse.json(
         { error: "Your staff account is disabled. Please contact an Admin." },
+        { status: 403 }
+      );
+    }
+
+    if (selectedRole && selectedRole !== role) {
+      await supabase.auth.signOut({ scope: "local" });
+      return NextResponse.json(
+        { error: "The selected role does not match your staff account." },
         { status: 403 }
       );
     }
@@ -116,7 +126,6 @@ export async function POST(request: NextRequest) {
     // Clear rate-limit log on successful active sign-in
     attemptLog.delete(rateKey);
 
-    const role = profileRow.role as StaffRole;
     const defaultRedirect = getDefaultRouteForRole(role);
 
     const response = NextResponse.json({

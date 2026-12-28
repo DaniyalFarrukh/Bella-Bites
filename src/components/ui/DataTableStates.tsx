@@ -5,8 +5,8 @@ import { AlertCircle, Inbox, Loader2, X } from "lucide-react";
 
 export function LoadingState({ label = "Loading data" }: { label?: string }) {
   return (
-    <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-xl border border-black/[0.08] bg-white p-8 text-[#84817B]">
-      <Loader2 className="h-5 w-5 animate-spin text-[#595753]" strokeWidth={1.6} />
+    <div className="flex min-h-[240px] flex-col items-center justify-center gap-3 rounded-xl border border-black/[0.08] bg-white p-8 text-ink-muted">
+      <Loader2 className="h-5 w-5 animate-spin text-ink-secondary" strokeWidth={1.6} />
       <p className="text-[13px]">{label}</p>
     </div>
   );
@@ -23,11 +23,11 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-black/[0.12] bg-white px-6 py-12 text-center">
-      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-[#F1F0EC] text-[#595753]">
+      <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-subtle text-ink-secondary">
         <Inbox className="h-5 w-5" strokeWidth={1.5} />
       </div>
-      <h3 className="text-[14px] font-medium text-[#181817]">{title}</h3>
-      <p className="mt-1 max-w-sm text-[13px] text-[#84817B]">{description}</p>
+      <h3 className="text-[14px] font-medium text-foreground">{title}</h3>
+      <p className="mt-1 max-w-sm text-[13px] text-ink-muted">{description}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -103,17 +103,17 @@ export function Modal({
       >
         <div className="flex items-start justify-between border-b border-black/[0.08] px-6 py-4">
           <div>
-            <h2 id={titleId} className="text-[15px] font-semibold text-[#181817]">
+            <h2 id={titleId} className="text-[15px] font-semibold text-foreground">
               {title}
             </h2>
             {subtitle && (
-              <p className="mt-0.5 text-[12px] text-[#84817B]">{subtitle}</p>
+              <p className="mt-0.5 text-[12px] text-ink-muted">{subtitle}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#84817B] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817]"
+            className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-subtle hover:text-foreground"
             aria-label="Close dialog"
           >
             <X className="h-4 w-4" strokeWidth={1.6} />

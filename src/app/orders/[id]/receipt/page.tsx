@@ -56,25 +56,25 @@ function ReceiptContent() {
   };
 
   if (loading) {
-    return <div className="p-10 text-center text-sm text-[#84817B]">Preparing receipt...</div>;
+    return <div className="p-10 text-center text-sm text-ink-muted">Preparing receipt...</div>;
   }
   if (!order) {
     return <div className="p-10 text-center text-sm text-rose-700">Order not found.</div>;
   }
 
   return (
-    <div className="min-h-screen bg-[#F7F7F5] py-8 px-4">
+    <div className="min-h-screen bg-background py-8 px-4">
       <div className="no-print mx-auto mb-4 flex max-w-[380px] items-center justify-between">
         <Link
           href={`/orders/${order.id}`}
-          className="inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-semibold text-[#181817]"
+          className="inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-semibold text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Order
         </Link>
         <button
           type="button"
           onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9331A] px-3.5 py-1.5 text-xs font-semibold text-white"
+          className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white"
         >
           <Printer className="h-3.5 w-3.5" /> Print Receipt
         </button>
@@ -237,7 +237,7 @@ function ReceiptContent() {
 
 export default function ReceiptPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F7F7F5]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <ReceiptContent />
     </Suspense>
   );

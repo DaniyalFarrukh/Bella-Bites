@@ -42,6 +42,7 @@ import {
   canCreateOrders,
   getDefaultRouteForRole,
   getRoleDisplayLabel,
+  isStaffRole,
 } from "@/lib/auth/permissions";
 import type { Profile, StaffRole } from "@/types/database";
 
@@ -192,7 +193,7 @@ export function AppShell({
       if (data) {
         const p = data as Profile;
         setProfile(p);
-        if (["admin", "manager", "cashier"].includes(p.role)) {
+        if (p.is_active && (p.role === "admin" || p.role === "cashier")) {
           const { data: shift } = await supabase
             .from("staff_shifts")
             .select("opened_at")
@@ -214,14 +215,14 @@ export function AppShell({
     });
   }, [isConfigured]);
 
-  const role: StaffRole | null = profile?.is_active === false ? null : profile?.role || null;
+  const role = profile?.is_active && isStaffRole(profile.role) ? profile.role : null;
   const homeHref = getDefaultRouteForRole(role);
   const routeAllowed = !isConfigured || (roleLoaded && Boolean(role) && canAccessRoute(role, pathname));
 
   const visibleSections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter((item) => {
-      // Only show standalone Wastage link for Kitchen (Admin/Manager already see Inventory tabs)
+      // Admins can reach wastage from the Inventory tabs.
       if (item.href === "/inventory/wastage" && role !== "kitchen") return false;
       if (!isConfigured) return true;
       if (!role) return false;
@@ -276,7 +277,7 @@ export function AppShell({
               />
               <div className="leading-tight">
                 <div className="text-[16px] font-bold tracking-tight text-white">
-                  KodDine
+                  Kodine
                 </div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-white/75">
                   <img
@@ -349,7 +350,7 @@ export function AppShell({
             onClick={() => setMobileOpen(false)}
             title="New order"
             aria-label="New order"
-            className={`flex h-10 items-center justify-center rounded-xl bg-white text-[13px] font-semibold text-[#8C2113] shadow-sm transition-colors hover:bg-white/95 ${
+            className={`flex h-10 items-center justify-center rounded-xl bg-white text-[13px] font-semibold text-navy shadow-sm transition-colors hover:bg-white/95 ${
               collapsed ? "mx-auto w-10" : "w-full gap-2 px-3"
             }`}
           >
@@ -411,19 +412,19 @@ export function AppShell({
                         collapsed ? "mx-auto w-9 justify-center" : "gap-2.5 px-3"
                       } ${
                         active
-                          ? "bg-white font-semibold text-[#8C2113] shadow-xs"
+                          ? "bg-white font-semibold text-navy shadow-xs"
                           : "font-normal text-white/82 hover:bg-white/12 hover:text-white"
                       }`}
                     >
                       <Icon
                         className={`h-4 w-4 shrink-0 ${
-                          active ? "text-[#C9331A]" : "text-white/75"
+                          active ? "text-brand" : "text-white/75"
                         }`}
                         strokeWidth={active ? 2 : 1.6}
                       />
                       {!collapsed && <span className="truncate">{item.label}</span>}
                       {collapsed && (
-                        <span className="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-md bg-[#181817] px-2 py-1 text-[12px] font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus:opacity-100">
+                        <span className="pointer-events-none absolute left-full z-50 ml-2.5 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[12px] font-medium text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-focus:opacity-100">
                           {item.label}
                         </span>
                       )}
@@ -455,7 +456,7 @@ export function AppShell({
 
   return (
     <StaffAuthContext.Provider value={{ profile, role, roleLoaded }}>
-    <div className="flex min-h-screen bg-[#F5F6F9] text-[#18181B]">
+    <div className="flex min-h-screen bg-background text-foreground">
       {/* Desktop Sidebar */}
       <aside
         className={`no-print sticky top-0 hidden h-screen shrink-0 transition-[width] duration-150 lg:block ${
@@ -485,17 +486,17 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="rounded-lg border border-black/[0.1] bg-white p-2 text-[#181817] lg:hidden"
+              className="rounded-lg border border-black/[0.1] bg-white p-2 text-foreground lg:hidden"
               aria-label="Open menu"
             >
               <Menu className="h-4 w-4" strokeWidth={1.6} />
             </button>
             <div>
-              <h1 className="text-[18px] font-semibold leading-tight tracking-tight text-[#181817]">
+              <h1 className="text-[18px] font-semibold leading-tight tracking-tight text-foreground">
                 {title}
               </h1>
               {subtitle && (
-                <p className="mt-0.5 text-[13px] text-[#84817B]">{subtitle}</p>
+                <p className="mt-0.5 text-[13px] text-ink-muted">{subtitle}</p>
               )}
             </div>
           </div>
@@ -504,7 +505,7 @@ export function AppShell({
             <button
               type="button"
               onClick={() => setJumpOpen(true)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] text-[#595753] transition-colors hover:bg-[#F1F0EC] lg:hidden"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] text-ink-secondary transition-colors hover:bg-subtle lg:hidden"
               aria-label="Quick search"
             >
               <Search className="h-3.5 w-3.5" strokeWidth={1.6} />
@@ -515,23 +516,23 @@ export function AppShell({
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 sm:p-8 lg:pb-8">
           {isConfigured && !roleLoaded ? (
-            <div className="flex min-h-[240px] items-center justify-center text-[13px] text-[#84817B]">
+            <div className="flex min-h-[240px] items-center justify-center text-[13px] text-ink-muted">
               Verifying staff session...
             </div>
           ) : !routeAllowed ? (
             <div className="mx-auto mt-12 max-w-md rounded-2xl border border-black/[0.08] bg-white p-8 text-center">
-              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-[#FDF2F0] text-[#C9331A]">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-brand-soft text-brand">
                 <Lock className="h-5 w-5" strokeWidth={1.6} />
               </div>
-              <h2 className="text-[17px] font-semibold text-[#181817]">
+              <h2 className="text-[17px] font-semibold text-foreground">
                 Access restricted
               </h2>
-              <p className="mt-2 text-[13px] leading-relaxed text-[#595753]">
+              <p className="mt-2 text-[13px] leading-relaxed text-ink-secondary">
                 Your account role (<strong>{getRoleDisplayLabel(role)}</strong>) does not have permission to view this page.
               </p>
               <Link
                 href={homeHref}
-                className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white hover:bg-[#AE2912]"
+                className="mt-5 inline-flex h-9 items-center justify-center rounded-lg bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover"
               >
                 Go to your home screen
               </Link>
@@ -558,12 +559,12 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1 text-[11px] font-medium transition-colors ${
-                  isNew ? "text-[#C9331A]" : active ? "text-[#181817]" : "text-[#84817B]"
+                  isNew ? "text-brand" : active ? "text-foreground" : "text-ink-muted"
                 }`}
               >
                 <div
                   className={`flex h-7 w-7 items-center justify-center rounded-full ${
-                    isNew ? "bg-[#C9331A] text-white" : ""
+                    isNew ? "bg-brand text-white" : ""
                   }`}
                 >
                   <Icon className="h-4 w-4" strokeWidth={isNew ? 2 : 1.6} />

@@ -60,7 +60,7 @@ function getSimpleStatus(
       ) {
         return { label: "Order complete", className: "bg-emerald-50 text-emerald-700" };
       }
-      return { label: "Delivered", className: "bg-[#F1F0EC] text-[#595753]" };
+      return { label: "Delivered", className: "bg-subtle text-ink-secondary" };
     }
     if (order.delivery_status === "rider_assigned") {
       return { label: "Rider assigned", className: "bg-sky-50 text-sky-700" };
@@ -149,7 +149,7 @@ function getAmountLabel(
 }
 
 const ORDER_ROW_GRID =
-  "grid min-h-[64px] grid-cols-1 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-[#F7F7F5]/60 sm:px-4 md:grid-cols-[minmax(0,1.6fr)_130px_minmax(0,1fr)_auto] md:gap-4 md:py-2";
+  "grid min-h-[64px] grid-cols-1 items-center gap-2 px-3 py-2.5 transition-colors hover:bg-background/60 sm:px-4 md:grid-cols-[minmax(0,1.6fr)_130px_minmax(0,1fr)_auto] md:gap-4 md:py-2";
 
 const CATEGORY_META: Record<
   OrderType,
@@ -210,8 +210,7 @@ export default function OrdersPage() {
   const [nowMs, setNowMs] = useState<number | null>(null);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
 
-  // Only Admin and Manager can verify payments
-  const canVerifyPayments = role === "admin" || role === "manager";
+  const canVerifyPayments = role === "admin";
 
   useEffect(() => {
     setNowMs(Date.now());
@@ -531,7 +530,7 @@ export default function OrdersPage() {
       }
       return {
         kind: "label",
-        label: "Waiting for manager",
+        label: "Awaiting verification",
       };
     }
 
@@ -568,12 +567,12 @@ export default function OrdersPage() {
       >
         {/* Column 1: Table / Customer (bold place, then name; phone small grey underneath) */}
         <Link href={`/orders/${order.id}`} className="min-w-0">
-          <div className="truncate text-[14px] hover:text-[#C9331A]">
-            <span className="font-semibold text-[#181817]">{getWhereLabel(order)}</span>{" "}
-            <span className="text-[#595753]">{order.customer_name?.trim() || "Walk-in"}</span>
+          <div className="truncate text-[14px] hover:text-brand">
+            <span className="font-semibold text-foreground">{getWhereLabel(order)}</span>{" "}
+            <span className="text-ink-secondary">{order.customer_name?.trim() || "Walk-in"}</span>
           </div>
           {order.customer_phone && (
-            <div className="mt-0.5 truncate text-[12px] text-[#84817B]">
+            <div className="mt-0.5 truncate text-[12px] text-ink-muted">
               {order.customer_phone}
             </div>
           )}
@@ -588,7 +587,7 @@ export default function OrdersPage() {
           </span>
           <span
             className={`text-[12px] tabular-nums ${
-              waiting.urgent ? "font-medium text-[#C9331A]" : "text-[#84817B]"
+              waiting.urgent ? "font-medium text-rose-700" : "text-ink-muted"
             }`}
           >
             {waiting.text}
@@ -597,10 +596,10 @@ export default function OrdersPage() {
 
         {/* Column 3: Amount with payment state */}
         <div className="flex items-baseline gap-1.5 text-[14px] tabular-nums md:flex-col md:gap-0.5">
-          <span className="font-medium text-[#181817]">{payment.amount}</span>
+          <span className="font-medium text-foreground">{payment.amount}</span>
           <span
             className={`text-[12px] ${
-              payment.warn ? "font-medium text-amber-800" : "text-[#84817B]"
+              payment.warn ? "font-medium text-amber-800" : "text-ink-muted"
             }`}
           >
             {payment.state}
@@ -616,14 +615,14 @@ export default function OrdersPage() {
               onClick={nextStep.onClick}
               className={`inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3 text-[12px] font-medium transition-colors disabled:opacity-60 md:h-8 md:min-w-[104px] md:flex-none ${
                 nextStep.style === "solid"
-                  ? "bg-[#C9331A] text-white hover:bg-[#AE2912]"
-                  : "border border-black/[0.15] bg-white text-[#181817] hover:bg-[#F1F0EC]"
+                  ? "bg-brand text-white hover:bg-brand-hover"
+                  : "border border-black/[0.15] bg-white text-foreground hover:bg-subtle"
               }`}
             >
               {isBusy ? "Working..." : nextStep.label}
             </button>
           ) : (
-            <span className="inline-flex h-9 flex-1 items-center justify-center px-2 text-[12px] font-medium text-[#595753] md:h-8 md:min-w-[104px] md:flex-none">
+            <span className="inline-flex h-9 flex-1 items-center justify-center px-2 text-[12px] font-medium text-ink-secondary md:h-8 md:min-w-[104px] md:flex-none">
               {nextStep.label}
             </span>
           )}
@@ -637,7 +636,7 @@ export default function OrdersPage() {
               onClick={() => setOpenMenuId(isMenuOpen ? null : order.id)}
               aria-label={`More actions for order ${order.order_number}`}
               aria-expanded={isMenuOpen}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#595753] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817] md:h-8 md:w-8"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-secondary transition-colors hover:bg-subtle hover:text-foreground md:h-8 md:w-8"
             >
               <MoreHorizontal className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -651,18 +650,18 @@ export default function OrdersPage() {
                   href={`/orders/${order.id}/receipt`}
                   role="menuitem"
                   onClick={() => setOpenMenuId(null)}
-                  className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-[#181817] transition-colors hover:bg-[#F7F7F5]"
+                  className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-foreground transition-colors hover:bg-background"
                 >
-                  <Printer className="h-4 w-4 text-[#84817B]" strokeWidth={1.6} />
+                  <Printer className="h-4 w-4 text-ink-muted" strokeWidth={1.6} />
                   Print bill
                 </Link>
                 <Link
                   href={`/orders/${order.id}`}
                   role="menuitem"
                   onClick={() => setOpenMenuId(null)}
-                  className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-[#181817] transition-colors hover:bg-[#F7F7F5]"
+                  className="flex h-10 items-center gap-2.5 px-3 text-[13px] text-foreground transition-colors hover:bg-background"
                 >
-                  <Eye className="h-4 w-4 text-[#84817B]" strokeWidth={1.6} />
+                  <Eye className="h-4 w-4 text-ink-muted" strokeWidth={1.6} />
                   View details
                 </Link>
               </div>
@@ -680,7 +679,7 @@ export default function OrdersPage() {
         /* Hidden on desktop where the sidebar already shows "New order"; visible on phones/tablets */
         <Link
           href="/orders/new"
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-[#AE2912] lg:hidden"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-brand-hover lg:hidden"
         >
           <Plus className="h-4 w-4" strokeWidth={1.75} />
           New order
@@ -710,8 +709,8 @@ export default function OrdersPage() {
                 }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium transition-colors ${
                   active
-                    ? "bg-[#181817] text-white"
-                    : "text-[#595753] hover:bg-[#ECEBE7] hover:text-[#181817]"
+                    ? "bg-foreground text-white"
+                    : "text-ink-secondary hover:bg-subtle hover:text-foreground"
                 }`}
               >
                 {tab.dot && (
@@ -722,7 +721,7 @@ export default function OrdersPage() {
                 <span>{tab.label}</span>
                 <span
                   className={`tabular-nums text-[12px] ${
-                    active ? "text-white/75" : "text-[#84817B]"
+                    active ? "text-white/75" : "text-ink-muted"
                   }`}
                 >
                   {tab.count}
@@ -745,7 +744,7 @@ export default function OrdersPage() {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search name, phone, table or #"
-          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-[#181817] outline-none transition-colors placeholder:text-[#84817B] focus:border-[#C9331A] focus:ring-2 focus:ring-[#C9331A]/10 md:w-64 lg:w-72"
+          className="h-9 w-full rounded-lg border border-black/[0.08] bg-white px-3 text-[13px] text-foreground outline-none transition-colors placeholder:text-ink-muted focus:border-brand focus:ring-2 focus:ring-brand/10 md:w-64 lg:w-72"
         />
       </div>
 
@@ -775,14 +774,14 @@ export default function OrdersPage() {
               <button
                 type="button"
                 onClick={() => setSearch("")}
-                className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-[#181817]"
+                className="inline-flex h-9 items-center rounded-lg border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-foreground"
               >
                 Clear search
               </button>
             ) : (
               <Link
                 href="/orders/new"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C9331A] px-4 text-[13px] font-medium text-white"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-[13px] font-medium text-white"
               >
                 <Plus className="h-4 w-4" /> New order
               </Link>
@@ -792,7 +791,7 @@ export default function OrdersPage() {
       ) : (
         <div>
           {/* Sticky column labels once at top, aligned with every category card */}
-          <div className="sticky top-16 z-10 mb-2 hidden grid-cols-[minmax(0,1.6fr)_130px_minmax(0,1fr)_auto] items-center gap-4 border-b border-black/[0.08] bg-[#F7F7F5]/95 px-4 py-2 text-[12px] font-medium text-[#84817B] backdrop-blur md:grid">
+          <div className="sticky top-16 z-10 mb-2 hidden grid-cols-[minmax(0,1.6fr)_130px_minmax(0,1fr)_auto] items-center gap-4 border-b border-black/[0.08] bg-background/95 px-4 py-2 text-[12px] font-medium text-ink-muted backdrop-blur md:grid">
             <div>Table / Customer</div>
             <div>Status</div>
             <div>Amount</div>
@@ -827,9 +826,9 @@ export default function OrdersPage() {
                   >
                     <div className="flex min-w-0 items-center gap-3">
                       {isOpen ? (
-                        <ChevronDown className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                        <ChevronDown className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} />
                       ) : (
-                        <ChevronRight className="h-4 w-4 shrink-0 text-[#595753]" strokeWidth={1.75} />
+                        <ChevronRight className="h-4 w-4 shrink-0 text-ink-secondary" strokeWidth={1.75} />
                       )}
                       <span
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${meta.iconBg}`}
@@ -837,10 +836,10 @@ export default function OrdersPage() {
                         <Icon className="h-4 w-4" strokeWidth={1.8} />
                       </span>
                       <div className="flex items-baseline gap-2.5">
-                        <h2 className="text-[17px] font-semibold leading-tight text-[#181817]">
+                        <h2 className="text-[17px] font-semibold leading-tight text-foreground">
                           {meta.title}
                         </h2>
-                        <span className="text-[13px] text-[#84817B]">
+                        <span className="text-[13px] text-ink-muted">
                           {groupOrders.length} order{groupOrders.length === 1 ? "" : "s"}
                         </span>
                       </div>
@@ -867,7 +866,7 @@ export default function OrdersPage() {
           <button
             type="button"
             onClick={() => setShowFinished((prev) => !prev)}
-            className="flex h-11 w-full items-center justify-center border-y border-black/[0.08] text-[13px] font-medium text-[#595753] transition-colors hover:bg-white hover:text-[#181817]"
+            className="flex h-11 w-full items-center justify-center border-y border-black/[0.08] text-[13px] font-medium text-ink-secondary transition-colors hover:bg-white hover:text-foreground"
           >
             {showFinished ? "Hide" : "Show"} {finishedMatching.length} finished order
             {finishedMatching.length === 1 ? "" : "s"} (paid)

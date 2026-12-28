@@ -259,13 +259,13 @@ function StockReceivingContent() {
           {/* 1. Delivery details (once for the whole bill) */}
           <section className="grid grid-cols-1 gap-3 rounded-2xl border border-black/[0.08] bg-white p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 Supplier (optional)
               </label>
               <select
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-[#C9331A]"
+                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
               >
                 <option value="">No supplier selected</option>
                 {suppliers.map((s) => (
@@ -276,36 +276,36 @@ function StockReceivingContent() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 Invoice / bill # (optional)
               </label>
               <input
                 value={referenceNo}
                 onChange={(e) => setReferenceNo(e.target.value)}
                 placeholder="e.g. INV-102"
-                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 Date
               </label>
               <input
                 type="date"
                 value={purchaseDate}
                 onChange={(e) => setPurchaseDate(e.target.value)}
-                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-[#595753]">
+              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
                 Note (optional)
               </label>
               <input
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. Morning delivery"
-                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-[#C9331A]"
+                className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
               />
             </div>
           </section>
@@ -314,19 +314,19 @@ function StockReceivingContent() {
           <section className="rounded-2xl border border-black/[0.08] bg-white p-4">
             <div className="mb-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#84817B]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <input
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Search to add items (e.g. bun, milk, pepsi, chicken)..."
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-[#F7F7F5] pl-9 pr-3 text-[14px] text-[#181817] outline-none placeholder:text-[#84817B] focus:border-[#C9331A] focus:bg-white"
+                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-background pl-9 pr-3 text-[14px] text-foreground outline-none placeholder:text-ink-muted focus:border-brand focus:bg-white"
                 />
               </div>
               <select
                 value={catFilter}
                 onChange={(e) => setCatFilter(e.target.value)}
                 aria-label="Filter by category"
-                className="h-11 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] text-[#181817]"
+                className="h-11 rounded-xl border border-black/[0.1] bg-white px-3 text-[13px] text-foreground"
               >
                 <option value="all">All categories</option>
                 {categories.map((cat) => (
@@ -338,12 +338,12 @@ function StockReceivingContent() {
             </div>
 
             {searchResults.length === 0 ? (
-              <p className="py-3 text-center text-[13px] text-[#84817B]">
+              <p className="py-3 text-center text-[13px] text-ink-muted">
                 No more matching items to add.
               </p>
             ) : (
               <>
-                <div className="mb-2 text-[12px] text-[#84817B]">
+                <div className="mb-2 text-[12px] text-ink-muted">
                   Showing {searchResults.length} item{searchResults.length === 1 ? "" : "s"}
                 </div>
                 <div className="grid max-h-[340px] grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -352,7 +352,7 @@ function StockReceivingContent() {
                     key={ing.id}
                     type="button"
                     onClick={() => addLine(ing)}
-                    className="flex min-h-[50px] items-center justify-between gap-2 rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-left transition-colors hover:border-[#C9331A]/40 hover:bg-[#FDF2F0]"
+                    className="flex min-h-[50px] items-center justify-between gap-2 rounded-xl border border-black/[0.08] bg-white px-3 py-2 text-left transition-colors hover:border-brand/40 hover:bg-brand-soft"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <ItemThumbnail
@@ -362,15 +362,15 @@ function StockReceivingContent() {
                         size="sm"
                       />
                       <div className="min-w-0">
-                        <div className="truncate text-[13px] font-medium text-[#181817]">
+                        <div className="truncate text-[13px] font-medium text-foreground">
                           {ing.name}
                         </div>
-                        <div className="truncate text-[11px] text-[#84817B]">
+                        <div className="truncate text-[11px] text-ink-muted">
                           {ing.category} · {ing.base_unit_code}
                         </div>
                       </div>
                     </div>
-                    <Plus className="h-4 w-4 shrink-0 text-[#C9331A]" strokeWidth={2} />
+                    <Plus className="h-4 w-4 shrink-0 text-brand" strokeWidth={2} />
                   </button>
                 ))}
                 </div>
@@ -381,14 +381,14 @@ function StockReceivingContent() {
           {/* 3. Items to receive list */}
           <section className="rounded-2xl border border-black/[0.08] bg-white">
             <div className="flex items-center justify-between border-b border-black/[0.06] px-4 py-3">
-              <h2 className="text-[14px] font-semibold text-[#181817]">
+              <h2 className="text-[14px] font-semibold text-foreground">
                 Items in this delivery ({lines.length})
               </h2>
               {lines.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setLines([])}
-                  className="text-[12px] font-medium text-[#84817B] hover:text-rose-700"
+                  className="text-[12px] font-medium text-ink-muted hover:text-rose-700"
                 >
                   Clear all
                 </button>
@@ -396,7 +396,7 @@ function StockReceivingContent() {
             </div>
 
             {lines.length === 0 ? (
-              <p className="px-4 py-10 text-center text-[13px] text-[#84817B]">
+              <p className="px-4 py-10 text-center text-[13px] text-ink-muted">
                 Tap any item above to add it to this delivery bill.
               </p>
             ) : (
@@ -425,10 +425,10 @@ function StockReceivingContent() {
                           size="sm"
                         />
                         <div className="min-w-0">
-                          <div className="truncate text-[14px] font-medium text-[#181817]">
+                          <div className="truncate text-[14px] font-medium text-foreground">
                             {ing.name}
                           </div>
-                          <div className="text-[11px] text-[#84817B]">
+                          <div className="text-[11px] text-ink-muted">
                             {baseAdded > 0
                               ? `Adds +${baseAdded.toLocaleString("en-PK")} ${ing.base_unit_code}`
                               : `In stock: ${Number(ing.current_quantity).toLocaleString("en-PK")} ${ing.base_unit_code}`}
@@ -444,7 +444,7 @@ function StockReceivingContent() {
                         aria-label={`Quantity for ${ing.name}`}
                         value={line.qty}
                         onChange={(e) => updateLine(ing.id, { qty: e.target.value })}
-                        className="h-10 w-full rounded-lg border border-black/[0.12] px-3 text-[14px] font-semibold tabular-nums outline-none focus:border-[#C9331A]"
+                        className="h-10 w-full rounded-lg border border-black/[0.12] px-3 text-[14px] font-semibold tabular-nums outline-none focus:border-brand"
                       />
 
                       <select
@@ -470,10 +470,10 @@ function StockReceivingContent() {
                         aria-label={`Unit cost for ${ing.name}`}
                         value={line.unitCost}
                         onChange={(e) => updateLine(ing.id, { unitCost: e.target.value })}
-                        className="h-10 w-full rounded-lg border border-black/[0.12] px-3 text-[13px] tabular-nums outline-none focus:border-[#C9331A]"
+                        className="h-10 w-full rounded-lg border border-black/[0.12] px-3 text-[13px] tabular-nums outline-none focus:border-brand"
                       />
 
-                      <div className="text-right text-[13px] font-semibold tabular-nums text-[#181817]">
+                      <div className="text-right text-[13px] font-semibold tabular-nums text-foreground">
                         {formatPKR(lineTotal)}
                       </div>
 
@@ -481,7 +481,7 @@ function StockReceivingContent() {
                         type="button"
                         onClick={() => removeLine(ing.id)}
                         aria-label={`Remove ${ing.name}`}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#84817B] hover:bg-rose-50 hover:text-rose-700"
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-rose-50 hover:text-rose-700"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -493,16 +493,16 @@ function StockReceivingContent() {
 
             {/* Summary & Submit */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-black/[0.08] bg-[#FBFBF9] px-4 py-3.5 rounded-b-2xl">
-              <div className="text-[14px] text-[#595753]">
+              <div className="text-[14px] text-ink-secondary">
                 Total:{" "}
-                <span className="text-[16px] font-bold tabular-nums text-[#181817]">
+                <span className="text-[16px] font-bold tabular-nums text-foreground">
                   {formatPKR(grandTotal)}
                 </span>
               </div>
               <button
                 type="submit"
                 disabled={submitting || validLines.length === 0}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#C9331A] px-6 text-[14px] font-semibold text-white hover:bg-[#AE2912] disabled:opacity-50"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-[14px] font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
               >
                 <ArrowDownToLine className="h-4 w-4" />
                 {submitting
@@ -519,7 +519,7 @@ function StockReceivingContent() {
 
 export default function StockReceivingPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F5F6F9]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <StockReceivingContent />
     </Suspense>
   );

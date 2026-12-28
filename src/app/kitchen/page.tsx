@@ -318,17 +318,17 @@ export default function KitchenPage() {
       <div className="mt-3 space-y-2 border-t border-black/[0.06] pt-3">
         {visibleItems.map((item) => (
           <div key={item.id}>
-            <div className="text-[15px] leading-snug text-[#181817]">
+            <div className="text-[15px] leading-snug text-foreground">
               <span className="font-bold tabular-nums">{item.quantity}×</span>{" "}
               <span>{item.item_name_snapshot}</span>
               {item.variant_name_snapshot && (
-                <span className="ml-1.5 text-[14px] text-[#595753]">
+                <span className="ml-1.5 text-[14px] text-ink-secondary">
                   {formatVariantLabel(item.variant_name_snapshot)}
                 </span>
               )}
             </div>
             {(item.order_item_addons || []).map((a) => (
-              <div key={a.id} className="mt-0.5 pl-6 text-[13px] text-[#595753]">
+              <div key={a.id} className="mt-0.5 pl-6 text-[13px] text-ink-secondary">
                 + <span className="font-semibold">{a.quantity}×</span> {a.addon_name_snapshot}
               </div>
             ))}
@@ -349,7 +349,7 @@ export default function KitchenPage() {
       defaultSidebarCollapsed
       actions={
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#595753]">
+          <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-ink-secondary">
             <span
               className={`h-2 w-2 rounded-full ${
                 rtState === "live" ? "bg-emerald-500" : "bg-amber-500"
@@ -362,7 +362,7 @@ export default function KitchenPage() {
             onClick={loadBoard}
             aria-label="Refresh kitchen board"
             title="Refresh"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-black/[0.1] bg-white text-[#595753] transition-colors hover:bg-[#F1F0EC] hover:text-[#181817]"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-black/[0.1] bg-white text-ink-secondary transition-colors hover:bg-subtle hover:text-foreground"
           >
             <RefreshCw className="h-4 w-4" strokeWidth={1.6} />
           </button>
@@ -385,8 +385,8 @@ export default function KitchenPage() {
             onClick={() => setStationFilter(s.key)}
             className={`h-8 rounded-lg px-3 text-[12px] font-medium transition-colors ${
               stationFilter === s.key
-                ? "bg-[#181817] text-white"
-                : "border border-black/[0.08] bg-white text-[#595753] hover:bg-[#ECEBE7]"
+                ? "bg-foreground text-white"
+                : "border border-black/[0.08] bg-white text-ink-secondary hover:bg-subtle"
             }`}
           >
             {s.label}
@@ -464,7 +464,7 @@ export default function KitchenPage() {
                 </div>
 
                 {col.items.length === 0 ? (
-                  <p className="py-4 text-[13px] text-[#84817B]">
+                  <p className="py-4 text-[13px] text-ink-muted">
                     {narrowNew ? "None" : "No orders"}
                   </p>
                 ) : (
@@ -492,10 +492,10 @@ export default function KitchenPage() {
                               className="flex w-full items-start justify-between gap-3 p-4 text-left"
                             >
                               <div className="min-w-0">
-                                <div className="text-[18px] font-semibold leading-tight text-[#181817]">
+                                <div className="text-[18px] font-semibold leading-tight text-foreground">
                                   {getOrderTitle(order)}
                                 </div>
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#84817B]">
+                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-muted">
                                   <span>#{order.order_number}</span>
                                   <span>·</span>
                                   <span>
@@ -511,15 +511,15 @@ export default function KitchenPage() {
                               <div className="flex shrink-0 items-center gap-2">
                                 <span
                                   className={`text-[14px] font-medium tabular-nums ${
-                                    isLate ? "text-[#C9331A]" : "text-[#595753]"
+                                    isLate ? "text-rose-700" : "text-ink-secondary"
                                   }`}
                                 >
                                   {mins > 0 ? formatElapsed(mins) : "—"}
                                 </span>
                                 {isReadyExpanded ? (
-                                  <ChevronUp className="h-4 w-4 text-[#84817B]" />
+                                  <ChevronUp className="h-4 w-4 text-ink-muted" />
                                 ) : (
-                                  <ChevronDown className="h-4 w-4 text-[#84817B]" />
+                                  <ChevronDown className="h-4 w-4 text-ink-muted" />
                                 )}
                               </div>
                             </button>
@@ -530,9 +530,9 @@ export default function KitchenPage() {
                                 <button
                                   type="button"
                                   onClick={() => dismissReadyOrder(order)}
-                                  className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-medium text-[#181817] transition-colors hover:bg-[#ECEBE7]"
+                                  className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-black/[0.12] bg-background text-[13px] font-medium text-foreground transition-colors hover:bg-subtle"
                                 >
-                                  <X className="h-4 w-4 text-[#595753]" strokeWidth={1.75} />
+                                  <X className="h-4 w-4 text-ink-secondary" strokeWidth={1.75} />
                                   Remove from board
                                 </button>
                               </div>
@@ -549,10 +549,10 @@ export default function KitchenPage() {
                           {/* Card header */}
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <div className="text-[20px] font-semibold leading-tight text-[#181817]">
+                              <div className="text-[20px] font-semibold leading-tight text-foreground">
                                 {getOrderTitle(order)}
                               </div>
-                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-[#84817B]">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[12px] text-ink-muted">
                                 <span>#{order.order_number}</span>
                                 {missingStock && (
                                   <span className="rounded bg-amber-50 px-2 py-0.5 text-[12px] font-medium text-amber-800">
@@ -567,13 +567,13 @@ export default function KitchenPage() {
                                 onClick={() => printKot(order)}
                                 title="Print KOT"
                                 aria-label="Print KOT"
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.1] bg-[#F7F7F5] text-[#595753] hover:bg-[#ECEBE7] hover:text-[#181817]"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.1] bg-background text-ink-secondary hover:bg-subtle hover:text-foreground"
                               >
                                 <Printer className="h-3.5 w-3.5" strokeWidth={1.7} />
                               </button>
                               <span
                                 className={`shrink-0 text-[15px] font-semibold tabular-nums ${
-                                  isLate ? "text-[#C9331A]" : "text-[#595753]"
+                                  isLate ? "text-rose-700" : "text-ink-secondary"
                                 }`}
                               >
                                 {mins > 0 ? formatElapsed(mins) : "—"}
@@ -591,7 +591,7 @@ export default function KitchenPage() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => startPreparing(order)}
-                                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#C9331A] text-[15px] font-semibold text-white transition-colors hover:bg-[#AE2912] disabled:opacity-60"
+                                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand text-[15px] font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
                               >
                                 <ChefHat className="h-5 w-5" strokeWidth={1.75} />
                                 {isBusy ? "Starting..." : "Start cooking"}
@@ -618,7 +618,7 @@ export default function KitchenPage() {
                   <button
                     type="button"
                     onClick={restoreAllDismissed}
-                    className="mt-3 flex h-9 w-full items-center justify-center rounded-lg border border-dashed border-black/[0.15] text-[12px] font-medium text-[#595753] transition-colors hover:bg-white hover:text-[#181817]"
+                    className="mt-3 flex h-9 w-full items-center justify-center rounded-lg border border-dashed border-black/[0.15] text-[12px] font-medium text-ink-secondary transition-colors hover:bg-white hover:text-foreground"
                   >
                     Show {clearedReadyCount} cleared order{clearedReadyCount === 1 ? "" : "s"}
                   </button>

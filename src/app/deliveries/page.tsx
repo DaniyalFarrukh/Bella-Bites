@@ -499,7 +499,7 @@ export default function DeliveriesPage() {
 
   const activeDeliveries = orders.filter((o) => !isDone(o));
   const finishedDeliveries = orders.filter((o) => isDone(o));
-  const isManagerOrAdmin = role === "admin" || role === "manager" || role === "cashier";
+  const canDispatch = role === "admin" || role === "cashier";
 
   // Split active deliveries: "On the way" grouped by rider vs other active deliveries
   const onTheWayOrders = activeDeliveries.filter(
@@ -589,7 +589,7 @@ export default function DeliveriesPage() {
           type="button"
           disabled={isBusy}
           onClick={() => openAssignModal([order])}
-          className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-[#B83B1F] text-[14px] font-semibold text-white transition-colors hover:bg-[#9E3118] disabled:opacity-60"
+          className="mt-5 flex h-11 w-full items-center justify-center rounded-xl bg-brand text-[14px] font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-60"
         >
           {isBusy ? "Updating..." : "Assign rider"}
         </button>
@@ -615,7 +615,7 @@ export default function DeliveriesPage() {
             >
               Waiting for kitchen
             </button>
-            <p className="mt-1.5 text-center text-[11px] text-[#84817B]">
+            <p className="mt-1.5 text-center text-[11px] text-ink-muted">
               {kitchenNote} — Send rider unlocks once marked Ready
             </p>
           </div>
@@ -660,7 +660,7 @@ export default function DeliveriesPage() {
               type="button"
               disabled={isBusy}
               onClick={() => openDeliverModal(order)}
-              className="w-full text-center text-[12px] font-medium text-[#84817B] hover:text-[#181817] hover:underline"
+              className="w-full text-center text-[12px] font-medium text-ink-muted hover:text-foreground hover:underline"
             >
               Mark delivered manually
             </button>
@@ -676,11 +676,11 @@ export default function DeliveriesPage() {
           </div>
         );
       } else if (ps.riderAlreadyCollectedAllCash) {
-        actionEl = isManagerOrAdmin ? (
+        actionEl = canDispatch ? (
           <button
             type="button"
             onClick={() => router.push("/riders/settlements")}
-            className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-semibold text-[#181817] transition-colors hover:bg-[#ECEBE7]"
+            className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-background text-[13px] font-semibold text-foreground transition-colors hover:bg-subtle"
           >
             Receive cash from {riderName}
           </button>
@@ -692,11 +692,11 @@ export default function DeliveriesPage() {
         );
       } else if (ps.isPendingDigital) {
         actionEl =
-          role === "admin" || role === "manager" ? (
+          role === "admin" ? (
             <button
               type="button"
               onClick={() => router.push("/payments")}
-              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-[#F7F7F5] text-[13px] font-semibold text-[#181817] transition-colors hover:bg-[#ECEBE7]"
+              className="mt-5 flex h-11 w-full items-center justify-center rounded-xl border border-black/[0.12] bg-background text-[13px] font-semibold text-foreground transition-colors hover:bg-subtle"
             >
               Check {accountLabel} account
             </button>
@@ -725,13 +725,13 @@ export default function DeliveriesPage() {
         key={order.id}
         className={`flex flex-col justify-between rounded-2xl border bg-white p-5 transition-colors ${
           checked
-            ? "border-[#B83B1F] ring-1 ring-[#B83B1F]/20"
+            ? "border-brand ring-1 ring-brand/20"
             : "border-black/[0.08] hover:border-black/[0.14]"
         }`}
       >
         <div className="space-y-1.5">
           <div className="flex items-start justify-between gap-2">
-            <div className="text-[12px] font-medium text-[#595753]">
+            <div className="text-[12px] font-medium text-ink-secondary">
               {getTopLine(order, { isOrderComplete: isDeliveredAndReported })}
             </div>
             {showCheckbox && (
@@ -740,30 +740,30 @@ export default function DeliveriesPage() {
                 checked={checked}
                 onChange={() => toggleSelectOrder(order.id)}
                 aria-label={`Select order #${order.order_number}`}
-                className="h-4 w-4 shrink-0 cursor-pointer accent-[#B83B1F]"
+                className="h-4 w-4 shrink-0 cursor-pointer accent-brand"
               />
             )}
           </div>
           <Link href={`/orders/${order.id}`} className="block">
-            <div className="mt-1 text-[20px] font-semibold leading-tight tracking-tight text-[#181817] hover:text-[#C9331A]">
+            <div className="mt-1 text-[20px] font-semibold leading-tight tracking-tight text-foreground hover:text-brand">
               {order.customer_name || "Customer"}
             </div>
-            <div className="mt-1 text-[13px] leading-snug text-[#595753]">
+            <div className="mt-1 text-[13px] leading-snug text-ink-secondary">
               {order.delivery_address || "Address not set"} · #{order.order_number}
             </div>
           </Link>
           {order.customer_phone && (
             <a
               href={`tel:${order.customer_phone.replace(/\s+/g, "")}`}
-              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#181817] hover:text-[#C9331A]"
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium text-foreground hover:text-brand"
             >
-              <Phone className="h-3.5 w-3.5 text-[#84817B]" strokeWidth={1.6} />
+              <Phone className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.6} />
               {order.customer_phone}
             </a>
           )}
           <div
             className={`pt-1 text-[14px] font-semibold tabular-nums ${
-              payUrgent ? "text-[#8C2312]" : "text-emerald-700"
+              payUrgent ? "text-rose-700" : "text-emerald-700"
             }`}
           >
             {payText}
@@ -782,9 +782,9 @@ export default function DeliveriesPage() {
         <button
           type="button"
           onClick={loadData}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#181817] hover:bg-[#F1F0EC]"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
         >
-          <RefreshCw className="h-3.5 w-3.5 text-[#595753]" strokeWidth={1.6} />
+          <RefreshCw className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.6} />
           Refresh
         </button>
       }
@@ -835,7 +835,7 @@ export default function DeliveriesPage() {
           );
         }
 
-        if (isManagerOrAdmin && returningRiders.length > 0) {
+        if (canDispatch && returningRiders.length > 0) {
           return (
             <div className="mb-5 space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4">
               <div className="text-[13px] font-semibold text-amber-950">
@@ -847,7 +847,7 @@ export default function DeliveriesPage() {
                     key={r.id}
                     className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
-                    <span className="text-[14px] font-medium text-[#181817]">
+                    <span className="text-[14px] font-medium text-foreground">
                       {r.full_name}
                     </span>
                     <button
@@ -868,23 +868,23 @@ export default function DeliveriesPage() {
       })()}
 
       {/* Batch assignment bar when unassigned orders are selected */}
-      {selectedOrders.length > 0 && isManagerOrAdmin && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B83B1F]/30 bg-[#FDF2F0] px-4 py-3">
-          <div className="text-[13px] font-medium text-[#181817]">
+      {selectedOrders.length > 0 && canDispatch && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand/30 bg-brand-soft px-4 py-3">
+          <div className="text-[13px] font-medium text-foreground">
             {selectedOrders.length} order{selectedOrders.length === 1 ? "" : "s"} selected
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setSelectedOrderIds([])}
-              className="h-9 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-[#595753]"
+              className="h-9 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-ink-secondary"
             >
               Clear
             </button>
             <button
               type="button"
               onClick={() => openAssignModal(selectedOrders)}
-              className="h-9 rounded-lg bg-[#B83B1F] px-4 text-[13px] font-semibold text-white hover:bg-[#9E3118]"
+              className="h-9 rounded-lg bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-hover"
             >
               Assign {selectedOrders.length} order{selectedOrders.length === 1 ? "" : "s"} to one rider
             </button>
@@ -905,7 +905,7 @@ export default function DeliveriesPage() {
           {otherActiveOrders.length > 0 && (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
               {otherActiveOrders.map((order) =>
-                renderCard(order, isManagerOrAdmin && isUnassignedSelectable(order))
+                renderCard(order, canDispatch && isUnassignedSelectable(order))
               )}
             </div>
           )}
@@ -913,22 +913,22 @@ export default function DeliveriesPage() {
           {/* Out for delivery — grouped by rider */}
           {onTheWayByRider.length > 0 && (
             <div className="space-y-5">
-              <h2 className="text-[15px] font-semibold text-[#181817]">Out for delivery</h2>
+              <h2 className="text-[15px] font-semibold text-foreground">Out for delivery</h2>
               {onTheWayByRider.map((group) => (
                 <section
                   key={group.riderId}
-                  className="space-y-3 rounded-2xl border border-black/[0.08] bg-[#F4F3F0]/60 p-4"
+                  className="space-y-3 rounded-2xl border border-black/[0.08] bg-background/60 p-4"
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-black/[0.08] pb-2.5">
                     <div className="flex items-baseline gap-2.5">
-                      <h3 className="text-[16px] font-semibold text-[#181817]">
+                      <h3 className="text-[16px] font-semibold text-foreground">
                         {group.riderName}
                       </h3>
-                      <span className="text-[13px] text-[#595753]">
+                      <span className="text-[13px] text-ink-secondary">
                         {group.orders.length} order{group.orders.length === 1 ? "" : "s"} out
                       </span>
                     </div>
-                    <div className="text-[13px] font-semibold tabular-nums text-[#8C2312]">
+                    <div className="text-[13px] font-semibold tabular-nums text-navy">
                       Cash to collect: {formatPKR(group.unpaidCashToCollect)}
                     </div>
                   </div>
@@ -948,7 +948,7 @@ export default function DeliveriesPage() {
           <button
             type="button"
             onClick={() => setShowFinished((p) => !p)}
-            className="flex h-11 w-full items-center justify-center rounded-xl border border-dashed border-black/[0.15] text-[13px] font-medium text-[#595753] transition-colors hover:bg-white hover:text-[#181817]"
+            className="flex h-11 w-full items-center justify-center rounded-xl border border-dashed border-black/[0.15] text-[13px] font-medium text-ink-secondary transition-colors hover:bg-white hover:text-foreground"
           >
             {showFinished ? "Hide" : "Show"} {finishedDeliveries.length} finished deliver
             {finishedDeliveries.length === 1 ? "y" : "ies"}
@@ -990,17 +990,17 @@ export default function DeliveriesPage() {
                   onClick={() => setSelectedRiderId(r.id)}
                   className={`flex w-full items-center justify-between gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
                     !info.canAssign
-                      ? "cursor-not-allowed border-black/[0.06] bg-[#F7F7F5] opacity-60"
+                      ? "cursor-not-allowed border-black/[0.06] bg-background opacity-60"
                       : selected
-                      ? "border-[#B83B1F] bg-[#FDF2F0]"
-                      : "border-black/[0.08] bg-white hover:bg-[#F7F7F5]"
+                      ? "border-brand bg-brand-soft"
+                      : "border-black/[0.08] bg-white hover:bg-background"
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-[14px] font-semibold text-[#181817]">
+                    <div className="text-[14px] font-semibold text-foreground">
                       {r.full_name}
                     </div>
-                    <div className="text-[12px] text-[#84817B]">
+                    <div className="text-[12px] text-ink-muted">
                       {r.phone} {r.vehicle_info ? `· ${r.vehicle_info}` : ""}
                     </div>
                   </div>
@@ -1011,7 +1011,7 @@ export default function DeliveriesPage() {
                         : info.state === "ready_at_shop"
                         ? "text-sky-700"
                         : info.state === "offline"
-                        ? "text-[#84817B]"
+                        ? "text-ink-muted"
                         : "text-rose-700"
                     }`}
                   >
@@ -1025,14 +1025,14 @@ export default function DeliveriesPage() {
             <button
               type="button"
               onClick={() => setAssignModalOrders([])}
-              className="h-9 rounded-lg border border-black/[0.1] px-4 text-[13px] font-medium text-[#181817]"
+              className="h-9 rounded-lg border border-black/[0.1] px-4 text-[13px] font-medium text-foreground"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!selectedRiderId || assigningBatch}
-              className="h-9 rounded-lg bg-[#B83B1F] px-4 text-[13px] font-medium text-white hover:bg-[#9E3118] disabled:opacity-50"
+              className="h-9 rounded-lg bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover disabled:opacity-50"
             >
               {assigningBatch
                 ? "Assigning..."
@@ -1065,7 +1065,7 @@ export default function DeliveriesPage() {
                 className={`h-11 rounded-xl border font-medium transition-colors ${
                   collectedMethod === opt.id
                     ? "border-[#14532D] bg-[#14532D] text-white"
-                    : "border-black/[0.1] bg-white text-[#181817] hover:bg-[#F7F7F5]"
+                    : "border-black/[0.1] bg-white text-foreground hover:bg-background"
                 }`}
               >
                 {opt.label}
@@ -1076,7 +1076,7 @@ export default function DeliveriesPage() {
           {collectedMethod !== "none" && (
             <div className="space-y-3">
               <div>
-                <label className="mb-1 block text-[12px] font-medium text-[#181817]">
+                <label className="mb-1 block text-[12px] font-medium text-foreground">
                   Amount received (PKR)
                 </label>
                 <input
@@ -1085,28 +1085,28 @@ export default function DeliveriesPage() {
                   required
                   value={collectedAmount}
                   onChange={(e) => setCollectedAmount(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-black/[0.12] px-3 tabular-nums outline-none focus:border-[#C9331A]"
+                  className="h-10 w-full rounded-lg border border-black/[0.12] px-3 tabular-nums outline-none focus:border-brand"
                 />
               </div>
 
               {(collectedMethod === "easypaisa" || collectedMethod === "jazzcash") && (
                 <div>
-                  <label className="mb-1 block text-[12px] font-medium text-[#181817]">
-                    Transaction reference (for manager to check)
+                  <label className="mb-1 block text-[12px] font-medium text-foreground">
+                    Transaction reference (for verification)
                   </label>
                   <input
                     value={collectedRef}
                     onChange={(e) => setCollectedRef(e.target.value)}
                     placeholder="Enter transaction reference"
-                    className="h-10 w-full rounded-lg border border-black/[0.12] px-3 outline-none focus:border-[#C9331A]"
+                    className="h-10 w-full rounded-lg border border-black/[0.12] px-3 outline-none focus:border-brand"
                   />
                 </div>
               )}
 
-              <div className="rounded-xl bg-[#F7F7F5] p-3 text-[12px] text-[#595753]">
+              <div className="rounded-xl bg-background p-3 text-[12px] text-ink-secondary">
                 {collectedMethod === "cash"
-                  ? "This marks cash as collected by the rider. The manager confirms receiving the actual cash later in Cash settlements."
-                  : "This keeps the payment in Pending verification until the manager checks the merchant app."}
+                  ? "This marks cash as collected by the rider. Staff confirm receipt in Cash settlements."
+                  : "The payment stays pending until an admin verifies it in the merchant app."}
               </div>
             </div>
           )}
@@ -1115,7 +1115,7 @@ export default function DeliveriesPage() {
             <button
               type="button"
               onClick={() => setDeliverModalOrder(null)}
-              className="h-10 rounded-lg border border-black/[0.1] px-4 font-medium text-[#181817]"
+              className="h-10 rounded-lg border border-black/[0.1] px-4 font-medium text-foreground"
             >
               Cancel
             </button>

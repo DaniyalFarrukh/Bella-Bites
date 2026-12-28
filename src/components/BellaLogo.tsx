@@ -22,10 +22,10 @@ export function BellaLogo({ compact = false, size = "md" }: BellaLogoProps) {
       </div>
       {!compact && (
         <div className="min-w-0 leading-tight">
-          <div className="truncate text-[15px] font-semibold tracking-tight text-[#181817]">
+          <div className="truncate text-[15px] font-semibold tracking-tight text-foreground">
             Bella Bite
           </div>
-          <div className="truncate text-[12px] text-[#84817B]">
+          <div className="truncate text-[12px] text-ink-muted">
             Mansehra
           </div>
         </div>

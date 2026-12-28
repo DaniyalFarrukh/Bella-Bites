@@ -408,7 +408,7 @@ function RecipesContent() {
         </div>
       )}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-xl bg-[#181817] px-4 py-2.5 text-[13px] font-medium text-white shadow-lg">
+        <div className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-[13px] font-medium text-white shadow-lg">
           <Check className="h-4 w-4 text-emerald-400" />
           {toast}
         </div>
@@ -422,15 +422,15 @@ function RecipesContent() {
           <aside className="flex flex-col rounded-2xl border border-black/[0.08] bg-white lg:sticky lg:top-20 lg:h-[calc(100vh-120px)]">
             <div className="space-y-2.5 border-b border-black/[0.06] p-3">
               <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#84817B]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                 <input
                   value={dishSearch}
                   onChange={(e) => setDishSearch(e.target.value)}
                   placeholder="Find a dish..."
-                  className="h-10 w-full rounded-xl border border-black/[0.08] bg-[#F7F7F5] pl-9 pr-3 text-[14px] text-[#181817] outline-none placeholder:text-[#84817B] focus:border-[#C9331A] focus:bg-white"
+                  className="h-10 w-full rounded-xl border border-black/[0.08] bg-background pl-9 pr-3 text-[14px] text-foreground outline-none placeholder:text-ink-muted focus:border-brand focus:bg-white"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#F4F3F0] p-1 text-[12px] font-medium">
+              <div className="grid grid-cols-3 gap-1 rounded-xl bg-background p-1 text-[12px] font-medium">
                 {(
                   [
                     { key: "all", label: `All ${counts.all}` },
@@ -444,8 +444,8 @@ function RecipesContent() {
                     onClick={() => setDishFilter(t.key)}
                     className={`h-8 rounded-lg transition-colors ${
                       dishFilter === t.key
-                        ? "bg-white font-semibold text-[#181817] shadow-xs"
-                        : "text-[#595753] hover:text-[#181817]"
+                        ? "bg-white font-semibold text-foreground shadow-xs"
+                        : "text-ink-secondary hover:text-foreground"
                     }`}
                   >
                     {t.label}
@@ -456,7 +456,7 @@ function RecipesContent() {
 
             <div className="max-h-[340px] flex-1 divide-y divide-black/[0.05] overflow-y-auto lg:max-h-none">
               {filteredDishes.length === 0 ? (
-                <p className="px-4 py-8 text-center text-[13px] text-[#84817B]">
+                <p className="px-4 py-8 text-center text-[13px] text-ink-muted">
                   No dishes match.
                 </p>
               ) : (
@@ -476,8 +476,8 @@ function RecipesContent() {
                       }}
                       className={`flex min-h-[54px] w-full items-center justify-between gap-2 px-4 py-2.5 text-left transition-colors ${
                         active
-                          ? "bg-[#FDF2F0] text-[#181817]"
-                          : "bg-white text-[#181817] hover:bg-[#F7F7F5]"
+                          ? "bg-brand-soft text-foreground"
+                          : "bg-white text-foreground hover:bg-background"
                       }`}
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
@@ -490,13 +490,13 @@ function RecipesContent() {
                         <div className="min-w-0">
                           <div
                             className={`truncate text-[14px] ${
-                              active ? "font-semibold text-[#C9331A]" : "font-medium"
+                              active ? "font-semibold text-brand" : "font-medium"
                             }`}
                           >
                             {item.name}
                           </div>
                           {catName && (
-                            <div className="truncate text-[12px] text-[#84817B]">{catName}</div>
+                            <div className="truncate text-[12px] text-ink-muted">{catName}</div>
                           )}
                         </div>
                       </div>
@@ -504,7 +504,7 @@ function RecipesContent() {
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium tabular-nums ${
                           count > 0
                             ? "bg-emerald-50 text-emerald-700"
-                            : "bg-[#F4F3F0] text-[#84817B]"
+                            : "bg-background text-ink-muted"
                         }`}
                       >
                         {count > 0 ? `${count} ing.` : "Empty"}
@@ -519,7 +519,7 @@ function RecipesContent() {
           {/* RIGHT: One calm dish editor */}
           <section className="rounded-2xl border border-black/[0.08] bg-white p-5 sm:p-6">
             {!selectedItem ? (
-              <p className="py-12 text-center text-[14px] text-[#84817B]">
+              <p className="py-12 text-center text-[14px] text-ink-muted">
                 Pick a dish on the left to link its ingredients.
               </p>
             ) : (
@@ -534,12 +534,12 @@ function RecipesContent() {
                       size="lg"
                     />
                     <div>
-                      <h2 className="text-[22px] font-semibold leading-tight text-[#181817]">
+                      <h2 className="text-[22px] font-semibold leading-tight text-foreground">
                         {selectedItem.name}
                       </h2>
-                      <p className="mt-1 text-[13px] text-[#84817B]">
+                      <p className="mt-1 text-[13px] text-ink-muted">
                         Selling price:{" "}
-                        <span className="font-semibold text-[#181817]">
+                        <span className="font-semibold text-foreground">
                           {formatPKR(sellingPrice)}
                         </span>
                       </p>
@@ -547,9 +547,9 @@ function RecipesContent() {
                   </div>
 
                   {activeLines.length > 0 && (
-                    <div className="rounded-xl bg-[#F7F7F5] px-4 py-2 text-right text-[13px]">
-                      <div className="text-[#595753]">
-                        Cost <span className="font-semibold text-[#181817]">{formatPKR(estCost)}</span>
+                    <div className="rounded-xl bg-background px-4 py-2 text-right text-[13px]">
+                      <div className="text-ink-secondary">
+                        Cost <span className="font-semibold text-foreground">{formatPKR(estCost)}</span>
                       </div>
                       <div className="font-semibold text-emerald-700">
                         Profit {formatPKR(profit)} ({marginPercent}%)
@@ -566,8 +566,8 @@ function RecipesContent() {
                       onClick={() => setSelectedVariantId("")}
                       className={`h-9 rounded-lg px-3.5 text-[13px] font-medium transition-colors ${
                         selectedVariantId === ""
-                          ? "bg-[#181817] text-white"
-                          : "bg-[#F4F3F0] text-[#595753] hover:text-[#181817]"
+                          ? "bg-foreground text-white"
+                          : "bg-background text-ink-secondary hover:text-foreground"
                       }`}
                     >
                       All sizes
@@ -579,8 +579,8 @@ function RecipesContent() {
                         onClick={() => setSelectedVariantId(v.id)}
                         className={`h-9 rounded-lg px-3.5 text-[13px] font-medium transition-colors ${
                           selectedVariantId === v.id
-                            ? "bg-[#181817] text-white"
-                            : "bg-[#F4F3F0] text-[#595753] hover:text-[#181817]"
+                            ? "bg-foreground text-white"
+                            : "bg-background text-ink-secondary hover:text-foreground"
                         }`}
                       >
                         {v.name} · {formatPKR(v.price)}
@@ -592,7 +592,7 @@ function RecipesContent() {
                 {/* Linked ingredients (editable inline) */}
                 <div>
                   <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-[14px] font-semibold text-[#181817]">
+                    <h3 className="text-[14px] font-semibold text-foreground">
                       Ingredients used ({activeLines.length})
                     </h3>
 
@@ -602,7 +602,7 @@ function RecipesContent() {
                           value={copySourceId}
                           onChange={(e) => setCopySourceId(e.target.value)}
                           aria-label="Copy ingredients from another recipe"
-                          className="h-8 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] text-[#595753]"
+                          className="h-8 rounded-lg border border-black/[0.1] bg-white px-2.5 text-[12px] text-ink-secondary"
                         >
                           <option value="">Copy from another dish...</option>
                           {copyableRecipes.map((r) => (
@@ -616,7 +616,7 @@ function RecipesContent() {
                             type="button"
                             disabled={busy}
                             onClick={handleCopyFrom}
-                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#181817] px-2.5 text-[12px] font-medium text-white hover:bg-[#2F2E2C] disabled:opacity-50"
+                            className="inline-flex h-8 items-center gap-1 rounded-lg bg-foreground px-2.5 text-[12px] font-medium text-white hover:bg-navy disabled:opacity-50"
                           >
                             <Copy className="h-3 w-3" /> Copy
                           </button>
@@ -626,7 +626,7 @@ function RecipesContent() {
                   </div>
 
                   {activeLines.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-black/[0.14] bg-[#FBFBF9] px-4 py-6 text-center text-[14px] text-[#84817B]">
+                    <div className="rounded-xl border border-dashed border-black/[0.14] bg-[#FBFBF9] px-4 py-6 text-center text-[14px] text-ink-muted">
                       No ingredients yet. Tap any ingredient below to add it instantly.
                     </div>
                   ) : (
@@ -648,7 +648,7 @@ function RecipesContent() {
                                 imageUrl={ing.image_url}
                                 size="sm"
                               />
-                              <div className="truncate text-[14px] font-medium text-[#181817]">
+                              <div className="truncate text-[14px] font-medium text-foreground">
                                 {ing.name}
                               </div>
                             </div>
@@ -677,7 +677,7 @@ function RecipesContent() {
                                     (e.target as HTMLInputElement).blur();
                                   }
                                 }}
-                                className="h-9 w-20 rounded-lg border border-black/[0.12] px-2.5 text-right text-[14px] font-semibold tabular-nums text-[#181817] outline-none focus:border-[#C9331A]"
+                                className="h-9 w-20 rounded-lg border border-black/[0.12] px-2.5 text-right text-[14px] font-semibold tabular-nums text-foreground outline-none focus:border-brand"
                               />
 
                               <select
@@ -690,7 +690,7 @@ function RecipesContent() {
                                     e.target.value as UnitCode
                                   )
                                 }
-                                className="h-9 rounded-lg border border-black/[0.12] bg-white px-2 text-[13px] text-[#595753]"
+                                className="h-9 rounded-lg border border-black/[0.12] bg-white px-2 text-[13px] text-ink-secondary"
                               >
                                 {units.map((u) => (
                                   <option key={u.code} value={u.code}>
@@ -703,7 +703,7 @@ function RecipesContent() {
                                 type="button"
                                 onClick={() => handleRemoveLine(line)}
                                 aria-label={`Remove ${ing.name}`}
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#84817B] transition-colors hover:bg-rose-50 hover:text-rose-700"
+                                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-rose-50 hover:text-rose-700"
                               >
                                 <Trash2 className="h-4 w-4" strokeWidth={1.7} />
                               </button>
@@ -719,11 +719,11 @@ function RecipesContent() {
                 <div className="border-t border-black/[0.06] pt-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-[14px] font-semibold text-[#181817]">
+                      <h3 className="text-[14px] font-semibold text-foreground">
                         Tap an ingredient to add
                       </h3>
                       {!isDrinkOrComboDish && !showDrinksAndNonFood && (
-                        <p className="text-[12px] text-[#84817B]">
+                        <p className="text-[12px] text-ink-muted">
                           Drinks &amp; cleaning items are hidden for regular food dishes.
                         </p>
                       )}
@@ -731,24 +731,24 @@ function RecipesContent() {
                     <button
                       type="button"
                       onClick={() => setShowDrinksAndNonFood((prev) => !prev)}
-                      className="rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-[12px] font-medium text-[#595753] hover:bg-[#F7F7F5] hover:text-[#181817]"
+                      className="rounded-lg border border-black/[0.1] bg-white px-2.5 py-1 text-[12px] font-medium text-ink-secondary hover:bg-background hover:text-foreground"
                     >
                       {showDrinksAndNonFood ? "Hide drinks & non-food" : "Show drinks & non-food"}
                     </button>
                   </div>
 
                   <div className="relative mb-3">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#84817B]" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
                     <input
                       value={ingSearch}
                       onChange={(e) => setIngSearch(e.target.value)}
                       placeholder="Search e.g. bun, mayo, sauce, cheese, chicken..."
-                      className="h-11 w-full rounded-xl border border-black/[0.1] bg-[#F7F7F5] pl-9 pr-3 text-[14px] text-[#181817] outline-none placeholder:text-[#84817B] focus:border-[#C9331A] focus:bg-white"
+                      className="h-11 w-full rounded-xl border border-black/[0.1] bg-background pl-9 pr-3 text-[14px] text-foreground outline-none placeholder:text-ink-muted focus:border-brand focus:bg-white"
                     />
                   </div>
 
                   {matchingIngredients.length === 0 ? (
-                    <p className="py-4 text-center text-[13px] text-[#84817B]">
+                    <p className="py-4 text-center text-[13px] text-ink-muted">
                       No matching ingredient left to add.
                     </p>
                   ) : (
@@ -759,7 +759,7 @@ function RecipesContent() {
                           type="button"
                           disabled={busy}
                           onClick={() => handleQuickAdd(ing)}
-                          className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2 text-left transition-colors hover:border-[#C9331A]/40 hover:bg-[#FDF2F0] disabled:opacity-50"
+                          className="flex min-h-[48px] items-center justify-between gap-2 rounded-xl border border-black/[0.08] bg-white px-3.5 py-2 text-left transition-colors hover:border-brand/40 hover:bg-brand-soft disabled:opacity-50"
                         >
                           <div className="flex min-w-0 items-center gap-2.5">
                             <ItemThumbnail
@@ -769,15 +769,15 @@ function RecipesContent() {
                               size="sm"
                             />
                             <div className="min-w-0">
-                              <div className="truncate text-[14px] font-medium text-[#181817]">
+                              <div className="truncate text-[14px] font-medium text-foreground">
                                 {ing.name}
                               </div>
-                              <div className="truncate text-[11px] text-[#84817B]">
+                              <div className="truncate text-[11px] text-ink-muted">
                                 {ing.category} · {ing.base_unit_code}
                               </div>
                             </div>
                           </div>
-                          <Plus className="h-4 w-4 shrink-0 text-[#C9331A]" strokeWidth={2} />
+                          <Plus className="h-4 w-4 shrink-0 text-brand" strokeWidth={2} />
                         </button>
                       ))}
                     </div>
@@ -794,7 +794,7 @@ function RecipesContent() {
 
 export default function RecipesPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F5F6F9]" />}>
+    <Suspense fallback={<div className="min-h-screen bg-background" />}>
       <RecipesContent />
     </Suspense>
   );

@@ -3,13 +3,14 @@ import { createClient as createSupabaseAdmin } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { z } from "zod";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { STAFF_ROLES } from "@/types/database";
 
 const createStaffSchema = z.object({
   full_name: z.string().trim().min(2, "Enter a full name.").max(120),
   email: z.string().trim().email("Enter a valid email address.").max(254),
   password: z.string().min(8, "Password must be at least 8 characters.").max(128),
   phone: z.string().trim().max(40).optional().default(""),
-  role: z.enum(["admin", "manager", "cashier", "waiter", "kitchen", "rider"]),
+  role: z.enum(STAFF_ROLES),
   vehicle_info: z.string().trim().max(120).optional().default(""),
 });
 
