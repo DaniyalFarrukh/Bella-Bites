@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDownToLine,
@@ -24,7 +24,9 @@ import {
   Users,
   Utensils,
   Wallet,
+  X,
 } from "lucide-react";
+import { DialogFrame } from "@/components/ui/DialogFrame";
 import { canAccessRoute } from "@/lib/auth/permissions";
 import type { StaffRole } from "@/types/database";
 
@@ -75,14 +77,6 @@ export function QuickJumpModal({
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (open) {
-      setQuery("");
-      window.setTimeout(() => inputRef.current?.focus(), 20);
-    }
-  }, [open]);
 
   const filtered = useMemo(() => {
     const allowedItems = role
@@ -102,39 +96,47 @@ export function QuickJumpModal({
 
   const groups = Array.from(new Set(filtered.map((i) => i.group)));
 
-  const go = (href: string) => {
+  const dismiss = () => {
+    setQuery("");
     onClose();
+  };
+
+  const go = (href: string) => {
+    dismiss();
     router.push(href);
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/30 px-4 pt-[12vh]"
-      onClick={onClose}
+    <DialogFrame
+      open={open}
+      label="Quick search"
+      onClose={dismiss}
+      className="items-start justify-center pt-[max(0.75rem,var(--bb-safe-top))] pr-[max(0.75rem,var(--bb-safe-right))] pb-[max(0.75rem,var(--bb-safe-bottom))] pl-[max(0.75rem,var(--bb-safe-left))] sm:pt-[min(8dvh,4rem)]"
     >
-      <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3 border-b border-black/[0.08] px-4 py-3">
+      <div className="flex max-h-full w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-black/[0.1] bg-white shadow-xl">
+        <div className="flex shrink-0 items-center gap-3 border-b border-black/[0.08] px-3 py-1.5 sm:px-4">
           <Search className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.6} />
           <input
-            ref={inputRef}
+            aria-label="Search pages and actions"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Escape") onClose();
               if (e.key === "Enter" && filtered[0]) go(filtered[0].href);
             }}
             placeholder="Jump to a page or action..."
-            className="w-full bg-transparent text-[13px] text-foreground outline-none placeholder:text-ink-muted"
+            className="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-ink-muted"
           />
-          <kbd className="hidden rounded border border-black/[0.1] bg-background px-1.5 py-0.5 font-mono text-[10px] text-ink-muted sm:inline">
-            Esc
-          </kbd>
+          <button
+            type="button"
+            onClick={dismiss}
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-subtle"
+            aria-label="Close quick search"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
-        <div className="max-h-[360px] overflow-y-auto p-2">
+        <div className="min-h-0 max-h-[360px] flex-1 overflow-y-auto overscroll-contain p-2">
           {filtered.length === 0 ? (
             <div className="px-4 py-10 text-center text-[13px] text-ink-muted">
               No matching page or action for your role
@@ -154,7 +156,7 @@ export function QuickJumpModal({
                         key={item.href}
                         type="button"
                         onClick={() => go(item.href)}
-                        className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-brand-soft hover:text-brand-hover"
+                        className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-foreground transition-colors hover:bg-brand-soft hover:text-brand-hover"
                       >
                         <Icon className="h-4 w-4 shrink-0 text-ink-muted" strokeWidth={1.6} />
                         <span className="flex-1 truncate">{item.label}</span>
@@ -166,6 +168,6 @@ export function QuickJumpModal({
           )}
         </div>
       </div>
-    </div>
+    </DialogFrame>
   );
 }

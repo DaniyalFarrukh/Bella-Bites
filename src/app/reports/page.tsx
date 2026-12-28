@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
-import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { ErrorBanner, LoadingState, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -324,7 +324,7 @@ export default function ReportsPage() {
           )}
 
           {tab === "inventory" && (
-            <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+            <TableScroll label="Inventory report" className="rounded-2xl border border-black/[0.08] bg-white">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-black/[0.08] bg-background">
                   <tr>
@@ -347,7 +347,7 @@ export default function ReportsPage() {
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableScroll>
           )}
 
           {tab === "riders" && (

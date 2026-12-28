@@ -7,7 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { PAYMENT_TABS, SectionTabs } from "@/components/SectionTabs";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -359,7 +359,7 @@ export default function PaymentsPage() {
         />
       ) : (
         <div className="bg-white">
-          <div className="overflow-x-auto md:overflow-visible">
+          <TableScroll label="Payments">
             <table className="w-full text-left text-[13px]">
               <thead className="border-b border-black/[0.08] text-[12px] font-medium text-ink-muted">
                 <tr>
@@ -456,7 +456,7 @@ export default function PaymentsPage() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
       )}
 

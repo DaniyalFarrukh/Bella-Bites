@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { getRoleDisplayLabel, isStaffRole } from "@/lib/auth/permissions";
@@ -145,7 +145,7 @@ export default function StaffPage() {
           description="Create users in Supabase Auth (Authentication → Users). The database trigger creates their profile automatically."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+        <TableScroll label="Staff accounts" className="rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-black/[0.08] bg-background">
               <tr>
@@ -187,7 +187,7 @@ export default function StaffPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
 
       <Modal

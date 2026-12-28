@@ -408,8 +408,8 @@ function RecipesContent() {
         </div>
       )}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-[13px] font-medium text-white shadow-lg">
-          <Check className="h-4 w-4 text-emerald-400" />
+        <div role="status" className="fixed inset-x-3 bottom-[calc(var(--bb-mobile-nav-height)+0.75rem)] z-50 inline-flex items-center gap-2 rounded-xl bg-foreground px-4 py-2.5 text-[13px] font-medium text-white shadow-lg sm:right-[max(1rem,var(--bb-safe-right))] sm:left-auto sm:max-w-sm xl:bottom-5">
+          <Check className="h-4 w-4 shrink-0 text-emerald-400" />
           {toast}
         </div>
       )}
@@ -419,7 +419,7 @@ function RecipesContent() {
       ) : (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
           {/* LEFT: Calm searchable dish list */}
-          <aside className="flex flex-col rounded-2xl border border-black/[0.08] bg-white lg:sticky lg:top-20 lg:h-[calc(100vh-120px)]">
+          <aside className="flex flex-col rounded-2xl border border-black/[0.08] bg-white lg:sticky lg:top-20 lg:h-[calc(100dvh-120px)]">
             <div className="space-y-2.5 border-b border-black/[0.06] p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { ArrowRightLeft, Plus, Printer, RefreshCw, Users, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
+import { Modal } from "@/components/ui/DataTableStates";
+import { DialogFrame } from "@/components/ui/DialogFrame";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -391,10 +393,10 @@ export default function TablesPage() {
 
   const openTable = (tableId: string) => {
     setSelectedTableId(tableId);
-    setMobileSheetOpen(true);
+    setMobileSheetOpen(window.matchMedia("(max-width: 63.999rem)").matches);
   };
 
-  const renderDetailPanel = () => {
+  const renderDetailPanel = (inSheet = false) => {
     if (!selectedTable || !selectedMeta) {
       return (
         <div className="flex h-full min-h-[260px] flex-col items-center justify-center rounded-2xl border border-dashed border-black/[0.14] bg-white/70 p-6 text-center">
@@ -446,14 +448,16 @@ export default function TablesPage() {
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setMobileSheetOpen(false)}
-            aria-label="Close table details"
-            className="flex h-11 w-11 items-center justify-center rounded-lg text-ink-secondary hover:bg-subtle lg:hidden"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {inSheet && (
+            <button
+              type="button"
+              onClick={() => setMobileSheetOpen(false)}
+              aria-label="Close table details"
+              className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-subtle"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
 
         <div className="mt-4 space-y-4">
@@ -894,137 +898,131 @@ export default function TablesPage() {
       )}
 
       {/* Tablet / Phone bottom sheet */}
-      {mobileSheetOpen && selectedTable && (
-        <div className="fixed inset-0 z-50 flex items-end lg:hidden">
-          <div
-            className="fixed inset-0 bg-black/35"
-            onClick={() => setMobileSheetOpen(false)}
-          />
-          <div className="relative z-10 max-h-[85vh] w-full overflow-y-auto rounded-t-3xl bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl">
-            {renderDetailPanel()}
-          </div>
+      <DialogFrame
+        open={mobileSheetOpen && Boolean(selectedTable)}
+        label="Table details"
+        onClose={() => setMobileSheetOpen(false)}
+        className="items-end justify-center pt-[max(1rem,var(--bb-safe-top))] pr-[var(--bb-safe-right)] pl-[var(--bb-safe-left)]"
+      >
+        <div className="max-h-full w-full max-w-xl overflow-y-auto overscroll-contain rounded-t-3xl bg-white pb-[var(--bb-safe-bottom)] shadow-2xl">
+          {renderDetailPanel(true)}
         </div>
-      )}
+      </DialogFrame>
 
       {/* Add Table Modal */}
-      {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/35" onClick={() => setAddOpen(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-foreground shadow-xl">
-            <h2 className="text-[18px] font-semibold">Add table</h2>
-            <form onSubmit={handleAddTable} className="mt-4 space-y-3 text-[13px]">
-              <div>
-                <label className="mb-1 block font-medium text-ink-secondary">Table number</label>
-                <input
-                  required
-                  value={tableNumber}
-                  onChange={(e) => setTableNumber(e.target.value)}
-                  placeholder="e.g. T7 or VIP2"
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-ink-secondary">Area</label>
-                <select
-                  value={section}
-                  onChange={(e) => setSection(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-                >
-                  <option>Main Hall</option>
-                  <option>Family Hall</option>
-                  <option>Outdoor Patio</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block font-medium text-ink-secondary">Seats</label>
-                <input
-                  type="number"
-                  min="1"
-                  max="30"
-                  value={capacity}
-                  onChange={(e) => setCapacity(Number(e.target.value))}
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-                />
-              </div>
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add table" maxWidth="max-w-md">
+      <form onSubmit={handleAddTable} className="space-y-3 text-[13px]">
+        <div>
+          <label htmlFor="table-number" className="mb-1 block font-medium text-ink-secondary">Table number</label>
+          <input
+            id="table-number"
+            required
+            value={tableNumber}
+            onChange={(e) => setTableNumber(e.target.value)}
+            placeholder="e.g. T7 or VIP2"
+            className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+          />
+        </div>
+        <div>
+          <label htmlFor="table-area" className="mb-1 block font-medium text-ink-secondary">Area</label>
+          <select
+            id="table-area"
+            value={section}
+            onChange={(e) => setSection(e.target.value)}
+            className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+          >
+            <option>Main Hall</option>
+            <option>Family Hall</option>
+            <option>Outdoor Patio</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="table-seats" className="mb-1 block font-medium text-ink-secondary">Seats</label>
+          <input
+            id="table-seats"
+            type="number"
+            min="1"
+            max="30"
+            value={capacity}
+            onChange={(e) => setCapacity(Number(e.target.value))}
+            className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={() => setAddOpen(false)}
+            className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={busy}
+            className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+          >
+            Create table
+          </button>
+        </div>
+      </form>
+      </Modal>
+
+      {/* Move Table Modal */}
+      {moveOpen && selectedTable && (
+        <Modal
+          open={moveOpen}
+          onClose={() => setMoveOpen(false)}
+          title={`Move Table ${selectedTable.table_number}`}
+          subtitle={`Choose a free table to move ${selectedMeta?.tableOrders.length || 0} active order(s).`}
+          maxWidth="max-w-md"
+        >
+          {freeDestinationTables.length === 0 ? (
+            <div className="space-y-4">
+              <p className="rounded-xl border border-black/[0.08] bg-background p-4 text-[13px] text-ink-secondary">
+                No free tables available right now.
+              </p>
+              <button
+                type="button"
+                onClick={() => setMoveOpen(false)}
+                className="min-h-[44px] w-full rounded-xl border border-black/[0.1] font-medium"
+              >
+                Close
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleMoveTable} className="space-y-3 text-[13px]">
+              <select
+                aria-label="Destination table"
+                required
+                value={moveDestId}
+                onChange={(e) => setMoveDestId(e.target.value)}
+                className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+              >
+                {freeDestinationTables.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.table_number} · {t.section} ({t.capacity} seats)
+                  </option>
+                ))}
+              </select>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setAddOpen(false)}
+                  onClick={() => setMoveOpen(false)}
                   className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={busy}
+                  disabled={busy || !moveDestId}
                   className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
                 >
-                  Create table
+                  {busy ? "Moving..." : "Move order"}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      {/* Move Table Modal */}
-      {moveOpen && selectedTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/35" onClick={() => setMoveOpen(false)} />
-          <div className="relative z-10 w-full max-w-md rounded-2xl border border-black/[0.08] bg-white p-6 text-foreground shadow-xl">
-            <h2 className="text-[18px] font-semibold">
-              Move Table {selectedTable.table_number}
-            </h2>
-            <p className="mt-1 text-[13px] text-ink-muted">
-              Choose a free table to move {selectedMeta?.tableOrders.length || 0} active order(s).
-            </p>
-            {freeDestinationTables.length === 0 ? (
-              <div className="mt-4 space-y-4">
-                <p className="rounded-xl border border-black/[0.08] bg-background p-4 text-[13px] text-ink-secondary">
-                  No free tables available right now.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setMoveOpen(false)}
-                  className="min-h-[44px] w-full rounded-xl border border-black/[0.1] font-medium"
-                >
-                  Close
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleMoveTable} className="mt-4 space-y-3 text-[13px]">
-                <select
-                  required
-                  value={moveDestId}
-                  onChange={(e) => setMoveDestId(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-                >
-                  {freeDestinationTables.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.table_number} · {t.section} ({t.capacity} seats)
-                    </option>
-                  ))}
-                </select>
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setMoveOpen(false)}
-                    className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={busy || !moveDestId}
-                    className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
-                  >
-                    {busy ? "Moving..." : "Move order"}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
+          )}
+        </Modal>
       )}
     </AppShell>
   );

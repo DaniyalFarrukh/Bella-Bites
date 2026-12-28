@@ -63,25 +63,25 @@ function ReceiptContent() {
   }
 
   return (
-    <div className="min-h-screen bg-background py-8 px-4">
-      <div className="no-print mx-auto mb-4 flex max-w-[380px] items-center justify-between">
+    <div className="min-h-dvh bg-background px-3 pt-[calc(1rem+var(--bb-safe-top))] pb-[calc(1rem+var(--bb-safe-bottom))] sm:px-4 sm:pt-8">
+      <div className="no-print mx-auto mb-4 flex max-w-[380px] flex-wrap items-center justify-between gap-2">
         <Link
           href={`/orders/${order.id}`}
-          className="inline-flex items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 py-1.5 text-xs font-semibold text-foreground"
+          className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-semibold text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back to Order
         </Link>
         <button
           type="button"
           onClick={handlePrint}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-1.5 text-xs font-semibold text-white"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-xs font-semibold text-white"
         >
           <Printer className="h-3.5 w-3.5" /> Print Receipt
         </button>
       </div>
 
       {/* Print-friendly thermal receipt layout (80mm compatible) */}
-      <div className="mx-auto max-w-[380px] rounded-2xl border border-black/[0.08] bg-white p-6 font-mono text-xs text-black shadow-sm print:max-w-full print:border-0 print:shadow-none">
+      <div className="mx-auto max-w-[380px] rounded-2xl border border-black/[0.08] bg-white p-4 font-mono text-xs break-words text-black shadow-sm sm:p-6 print:max-w-full print:border-0 print:p-6 print:shadow-none">
         {/* Large payment state banner at top */}
         <div
           className={`mb-3 rounded-lg border-2 py-2 text-center text-base font-bold tracking-wider ${

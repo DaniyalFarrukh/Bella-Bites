@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Clock, Lock, Play, RefreshCw } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
-import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -281,7 +281,7 @@ export default function ShiftsPage() {
                   Shift history (Z-Reports)
                 </h2>
               </div>
-              <div className="overflow-x-auto">
+              <TableScroll label="Shift history">
                 <table className="w-full text-left text-[13px]">
                   <thead className="border-b border-black/[0.08] text-[12px] text-ink-muted">
                     <tr>
@@ -330,7 +330,7 @@ export default function ShiftsPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </section>
           )}
         </div>

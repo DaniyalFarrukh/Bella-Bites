@@ -6,7 +6,7 @@ import { CalendarClock, Plus } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { getKarachiDateKey, hasOverlappingReservation } from "@/lib/domain/workflows";
@@ -249,7 +249,7 @@ export default function ReservationsPage() {
             ))}
           </div>
           <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
-          <div className="overflow-x-auto">
+          <TableScroll label="Reservations">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
                 <tr>
@@ -334,7 +334,7 @@ export default function ReservationsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
           </div>
         </>
       )}

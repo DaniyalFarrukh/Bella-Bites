@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { RotateCcw, RotateCw, Save, X, ZoomIn, ZoomOut } from "lucide-react";
+import { DialogFrame } from "./DialogFrame";
 
 interface ImageLightboxProps {
   open: boolean;
@@ -35,12 +36,11 @@ export function ImageLightbox({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
       if (e.key === "r" || e.key === "R") setRotation((r) => (r + 90) % 360);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || !src) return null;
 
@@ -90,24 +90,22 @@ export function ImageLightbox({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Photo viewer: ${alt}`}
+    <DialogFrame
+      open={open}
+      onClose={onClose}
+      label={`Photo viewer: ${alt}`}
+      className="flex-col items-center justify-center bg-black/70 pt-[max(0.5rem,var(--bb-safe-top))] pr-[max(0.5rem,var(--bb-safe-right))] pb-[max(0.5rem,var(--bb-safe-bottom))] pl-[max(0.5rem,var(--bb-safe-left))]"
     >
       {/* Top bar */}
       <div
-        className="mb-3 flex w-full max-w-3xl items-center justify-between gap-3 text-white"
-        onClick={(e) => e.stopPropagation()}
+        className="mb-2 flex w-full max-w-3xl shrink-0 items-center justify-between gap-3 text-white"
       >
         <div className="truncate text-[15px] font-semibold">{alt}</div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close photo viewer"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
         >
           <X className="h-5 w-5" />
         </button>
@@ -115,8 +113,7 @@ export function ImageLightbox({
 
       {/* Image stage */}
       <div
-        className="relative flex max-h-[68vh] w-full max-w-3xl flex-1 items-center justify-center overflow-hidden rounded-2xl bg-black/30 p-6"
-        onClick={(e) => e.stopPropagation()}
+        className="relative flex min-h-0 w-full max-w-3xl flex-1 items-center justify-center overflow-hidden rounded-2xl bg-black/30 p-3 sm:p-6"
       >
         <img
           src={src}
@@ -124,14 +121,13 @@ export function ImageLightbox({
           style={{
             transform: `rotate(${rotation}deg) scale(${zoom})`,
           }}
-          className="max-h-[60vh] max-w-full rounded-xl bg-white object-contain shadow-2xl transition-transform duration-200"
+          className="max-h-full max-w-full rounded-xl bg-white object-contain shadow-2xl transition-transform duration-200"
         />
       </div>
 
       {saveError && (
         <div
           className="mt-2 rounded-lg bg-rose-600/90 px-3 py-1.5 text-[12px] font-medium text-white"
-          onClick={(e) => e.stopPropagation()}
         >
           {saveError}
         </div>
@@ -139,28 +135,29 @@ export function ImageLightbox({
 
       {/* Controls */}
       <div
-        className="mt-4 flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-white/10 px-4 py-2.5 backdrop-blur-md"
-        onClick={(e) => e.stopPropagation()}
+        className="mt-2 flex max-w-full shrink-0 flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-white/10 px-2 py-1.5 sm:gap-2"
       >
         <button
           type="button"
           onClick={() => setRotation((r) => (r - 90 + 360) % 360)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-3 text-[13px] font-medium text-white hover:bg-white/25"
+          aria-label="Rotate left"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg bg-white/15 px-2 text-[13px] font-medium text-white hover:bg-white/25"
         >
-          <RotateCcw className="h-4 w-4" /> Rotate left
+          <RotateCcw className="h-4 w-4" /><span className="hidden sm:inline">Rotate left</span>
         </button>
         <button
           type="button"
           onClick={() => setRotation((r) => (r + 90) % 360)}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-white/15 px-3 text-[13px] font-medium text-white hover:bg-white/25"
+          aria-label="Rotate right"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg bg-white/15 px-2 text-[13px] font-medium text-white hover:bg-white/25"
         >
-          <RotateCw className="h-4 w-4" /> Rotate right
+          <RotateCw className="h-4 w-4" /><span className="hidden sm:inline">Rotate right</span>
         </button>
         <button
           type="button"
           onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
           aria-label="Zoom out"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
+          className="inline-flex size-11 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
         >
           <ZoomOut className="h-4 w-4" />
         </button>
@@ -171,7 +168,7 @@ export function ImageLightbox({
           type="button"
           onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
           aria-label="Zoom in"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
+          className="inline-flex size-11 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
         >
           <ZoomIn className="h-4 w-4" />
         </button>
@@ -180,13 +177,13 @@ export function ImageLightbox({
             type="button"
             disabled={saving}
             onClick={handlePersistRotation}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
           >
             <Save className="h-4 w-4" />
             {saving ? "Saving..." : "Save rotation"}
           </button>
         )}
       </div>
-    </div>
+    </DialogFrame>
   );
 }

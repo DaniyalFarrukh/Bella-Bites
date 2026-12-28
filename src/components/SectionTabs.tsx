@@ -28,14 +28,15 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
   if (visibleTabs.length <= 1) return null;
 
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-1 border-b border-black/[0.08]">
+    <nav aria-label="Section pages" className="mb-5 flex items-center gap-1 overflow-x-auto border-b border-black/[0.08]">
       {visibleTabs.map((tab) => {
         const active = pathname === tab.href;
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`-mb-px border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition-colors ${
+            aria-current={active ? "page" : undefined}
+            className={`flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 px-3 text-[13px] font-medium transition-colors ${
               active
                 ? "border-brand text-foreground"
                 : "border-transparent text-ink-muted hover:text-foreground"
@@ -45,7 +46,7 @@ export function SectionTabs({ tabs }: { tabs: SectionTab[] }) {
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }
 

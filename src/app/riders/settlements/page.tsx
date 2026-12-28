@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { RIDER_TABS, SectionTabs } from "@/components/SectionTabs";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { evaluateRiderSettlement, formatPKR } from "@/lib/domain/calculations";
@@ -310,7 +310,7 @@ export default function RiderSettlementsPage() {
             />
           ) : (
             <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
-              <div className="overflow-x-auto">
+              <TableScroll label="Rider settlements">
                 <table className="w-full text-left text-[13px]">
                   <thead className="border-b border-black/[0.08] bg-background text-[12px] text-ink-muted">
                     <tr>
@@ -383,7 +383,7 @@ export default function RiderSettlementsPage() {
                     })}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
             </div>
           )}
         </div>

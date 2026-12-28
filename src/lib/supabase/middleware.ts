@@ -1,88 +1,83 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { canAccessRoute, getDefaultRouteForRole, isStaffRole } from "@/lib/auth/permissions";
+import { canAccessRoute, getDefaultRouteForRole, getStaffSignInDestination, isStaffRole } from "@/lib/auth/permissions";
 import { getSupabaseEnv } from "./config";
 
 export async function updateSession(request: NextRequest) {
-  let supabaseResponse = NextResponse.next({ request });
-
   const { url, key, isConfigured } = getSupabaseEnv();
-  if (!isConfigured) {
-    return supabaseResponse;
+  const pathname = request.nextUrl.pathname;
+  const isLogin = pathname === "/login";
+  const isApiOrStatic = pathname.startsWith("/api/") || pathname.startsWith("/_next/") || pathname.includes(".");
+  if (!isConfigured || isApiOrStatic) {
+    return NextResponse.next({ request });
   }
 
+  const sessionHeaders = new Headers();
+  let supabaseResponse = NextResponse.next({ request });
   const supabase = createServerClient(url, key, {
     cookies: {
       getAll() {
         return request.cookies.getAll();
       },
-      setAll(cookiesToSet) {
+      setAll(cookiesToSet, headers) {
         cookiesToSet.forEach(({ name, value }) =>
           request.cookies.set(name, value)
         );
+        const previousCookies = supabaseResponse.cookies.getAll();
         supabaseResponse = NextResponse.next({ request });
+        previousCookies.forEach((cookie) => supabaseResponse.cookies.set(cookie));
         cookiesToSet.forEach(({ name, value, options }) =>
           supabaseResponse.cookies.set(name, value, options)
         );
+        Object.entries(headers).forEach(([name, value]) => sessionHeaders.set(name, value));
+        sessionHeaders.forEach((value, name) => supabaseResponse.headers.set(name, value));
       },
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const redirectWithSession = (destination: string) => {
+    const redirect = NextResponse.redirect(new URL(destination, request.url));
+    supabaseResponse.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    sessionHeaders.forEach((value, name) => redirect.headers.set(name, value));
+    redirect.headers.set("Cache-Control", "private, no-store");
+    return redirect;
+  };
 
-  const pathname = request.nextUrl.pathname;
-  const isAuthPage = pathname.startsWith("/login");
-  const isApiOrStatic =
-    pathname.startsWith("/api") ||
-    pathname.startsWith("/_next") ||
-    pathname.includes(".");
+  const redirectToSignIn = (error?: "disabled" | "unavailable") => {
+    const query = new URLSearchParams({ next: pathname + request.nextUrl.search });
+    if (error) query.set("error", error);
+    return redirectWithSession(`/login?${query}`);
+  };
 
-  if (!user && !isAuthPage && !isApiOrStatic) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/login";
-    redirectUrl.searchParams.set("next", pathname);
-    return NextResponse.redirect(redirectUrl);
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (!user) {
+    return isLogin
+      ? supabaseResponse
+      : redirectToSignIn(authError?.status && authError.status >= 500 ? "unavailable" : undefined);
   }
 
-  if (user && !isApiOrStatic) {
-    const { data: profileRow } = await supabase
-      .from("profiles")
-      .select("role, is_active")
-      .eq("id", user.id)
-      .maybeSingle();
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, is_active")
+    .eq("id", user.id)
+    .maybeSingle();
 
-    const isActive = Boolean(profileRow?.is_active);
-    const role = profileRow?.role;
+  if (profileError) {
+    return isLogin ? supabaseResponse : redirectToSignIn("unavailable");
+  }
 
-    // Deactivated or unprovisioned accounts are signed out and blocked server-side
-    if (!isActive || !isStaffRole(role)) {
-      await supabase.auth.signOut({ scope: "local" });
-      if (!isAuthPage) {
-        const redirectUrl = request.nextUrl.clone();
-        redirectUrl.pathname = "/login";
-        redirectUrl.searchParams.set("error", "disabled");
-        const redirect = NextResponse.redirect(redirectUrl);
-        supabaseResponse.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
-        return redirect;
-      }
-      return supabaseResponse;
-    }
+  const role = profile?.role;
+  if (!profile?.is_active || !isStaffRole(role)) {
+    await supabase.auth.signOut({ scope: "local" });
+    return isLogin ? supabaseResponse : redirectToSignIn("disabled");
+  }
 
-    if (isAuthPage) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = getDefaultRouteForRole(role);
-      redirectUrl.search = "";
-      return NextResponse.redirect(redirectUrl);
-    }
+  if (isLogin) {
+    return redirectWithSession(getStaffSignInDestination(role, request.nextUrl.searchParams.get("next")));
+  }
 
-    if (!canAccessRoute(role, pathname)) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = getDefaultRouteForRole(role);
-      redirectUrl.search = "";
-      return NextResponse.redirect(redirectUrl);
-    }
+  if (!canAccessRoute(role, pathname)) {
+    return redirectWithSession(getDefaultRouteForRole(role));
   }
 
   return supabaseResponse;

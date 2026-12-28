@@ -5,7 +5,7 @@ import { ClipboardCheck } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
-import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
+import { ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import type { Ingredient } from "@/types/database";
@@ -180,7 +180,7 @@ export default function PhysicalStockCountsPage() {
       {loading ? (
         <LoadingState />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+        <TableScroll label="Physical stock counts" className="rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
               <tr>
@@ -237,7 +237,7 @@ export default function PhysicalStockCountsPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
 
       <Modal

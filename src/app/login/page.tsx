@@ -13,19 +13,16 @@ const labelClassName = "mb-2 block text-sm font-medium";
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const rawNext = searchParams.get("next") || "/";
-  const nextPath =
-    rawNext.startsWith("/") && !rawNext.startsWith("//") && !rawNext.startsWith("/\\")
-      ? rawNext
-      : "/";
-  const disabledParam = searchParams.get("error") === "disabled";
+  const next = searchParams.get("next") ?? undefined;
+  const signInIssue = searchParams.get("error");
 
   const [role, setRole] = useState<StaffRole | "">("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(
-    disabledParam ? "Your staff account is disabled. Please contact an Admin." : null
+    signInIssue === "disabled" ? "Your staff account is disabled. Please contact an Admin." :
+      signInIssue === "unavailable" ? "Your staff account could not be verified. Please try again shortly." : null
   );
 
   const handleSubmit = async (e?: React.FormEvent) => {
@@ -47,7 +44,7 @@ function LoginForm() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), password, role }),
+        body: JSON.stringify({ email: email.trim(), password, role, next }),
         credentials: "same-origin",
       });
 
@@ -57,10 +54,7 @@ function LoginForm() {
         return;
       }
 
-      const destination =
-        payload.redirectTo ||
-        (nextPath.startsWith("/") ? nextPath : "/");
-      window.location.href = destination;
+      window.location.assign(payload.redirectTo || "/");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Network error while signing in.");
     } finally {
@@ -70,13 +64,14 @@ function LoginForm() {
 
   return (
     <main className="flex min-h-dvh flex-col bg-background text-foreground lg:grid lg:grid-cols-2">
-      <header className="bg-[#324a6e] px-6 py-5 text-white sm:px-10 lg:flex lg:flex-col lg:justify-between lg:bg-[linear-gradient(180deg,#324a6e_7rem,var(--bb-sidebar-mid)_42%)] lg:p-10 xl:p-14">
+      <header className="bg-[#324a6e] px-5 pt-[calc(1.25rem+var(--bb-safe-top))] pb-5 text-white sm:px-10 lg:flex lg:flex-col lg:justify-between lg:bg-[linear-gradient(180deg,#324a6e_8rem,var(--bb-sidebar-mid)_42%)] lg:px-10 lg:pt-[calc(2.5rem+var(--bb-safe-top))] lg:pb-10 xl:px-14">
         <div className="mx-auto flex max-w-[480px] items-center gap-3.5 lg:mx-0">
           <Image
             src="/kodnod-logo.png"
             width={332}
             height={88}
             alt="KODNOD Digital Systems"
+            loading="eager"
             unoptimized
             className="h-8 w-auto lg:h-12"
           />
@@ -97,8 +92,8 @@ function LoginForm() {
         </ul>
       </header>
 
-      <section aria-labelledby="sign-in-title" className="flex flex-1 items-center justify-center px-4 py-6 sm:px-10 lg:px-12 lg:py-10">
-        <div className="w-full max-w-[480px] rounded-2xl border border-divider bg-surface p-6 sm:p-10">
+      <section aria-labelledby="sign-in-title" className="flex flex-1 items-center justify-center px-3 pt-6 pb-[calc(1.5rem+var(--bb-safe-bottom))] sm:px-10 lg:px-12 lg:pt-10">
+        <div className="w-full max-w-[480px] rounded-2xl border border-divider bg-surface p-5 sm:p-10">
           <h1 id="sign-in-title" className="text-3xl leading-tight font-bold tracking-[-0.035em] sm:text-4xl">
             Sign in
           </h1>
@@ -125,6 +120,8 @@ function LoginForm() {
                 name="email"
                 type="email"
                 autoComplete="username"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

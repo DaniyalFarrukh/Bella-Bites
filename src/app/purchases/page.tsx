@@ -6,7 +6,7 @@ import { ArrowDownToLine } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -61,7 +61,7 @@ export default function PurchasesPage() {
       ) : purchases.length === 0 ? (
         <EmptyState title="No purchases recorded" description="Receive purchased stock to automatically update inventory and purchase history." />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
+        <TableScroll label="Purchase history" className="rounded-2xl border border-black/[0.08] bg-white">
           <table className="w-full text-left text-xs">
             <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
               <tr>
@@ -86,7 +86,7 @@ export default function PurchasesPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </AppShell>
   );

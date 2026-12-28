@@ -40,13 +40,9 @@ npm install
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 
-### 3. Demo Staff Accounts Setup
-In **Supabase Dashboard → Authentication → Users → Add User**, create staff accounts (e.g.):
-- `admin@bellabites.pk` (set `app_metadata`: `{"role": "admin"}`)
-- `cashier@bellabites.pk` (set `app_metadata`: `{"role": "cashier"}`)
-- `waiter@bellabites.pk` (set `app_metadata`: `{"role": "waiter"}`)
-- `kitchen@bellabites.pk` (set `app_metadata`: `{"role": "kitchen"}`)
-- `rider@bellabites.pk` (set `app_metadata`: `{"role": "rider"}`)
+### 3. Staff Account Setup
+
+Staff sign in with the email and password issued for their own account, and the role assigned to their profile. A fresh installation has no staff credentials. In **Supabase Dashboard → Authentication → Users → Add User**, create the initial admin with `app_metadata` set to `{"role": "admin"}`. The admin can add cashier, waiter, kitchen, and rider accounts from **Staff**.
 
 The `on_auth_user_created` database trigger automatically creates the corresponding row in `public.profiles`. You can also change roles later in `/staff` as Admin.
 

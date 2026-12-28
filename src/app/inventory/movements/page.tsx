@@ -6,7 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
 import { StatusBadge } from "@/components/StatusBadge";
-import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { EmptyState, ErrorBanner, LoadingState, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -105,7 +105,7 @@ export default function StockMovementsPage() {
         <EmptyState title="No stock movements recorded" description="Receive stock or prepare an order in the kitchen to generate ledger rows." />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-black/[0.08] bg-white">
-          <div className="overflow-x-auto">
+          <TableScroll label="Stock movements">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-black/[0.08] bg-background text-ink-muted">
                 <tr>
@@ -138,7 +138,7 @@ export default function StockMovementsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableScroll>
         </div>
       )}
     </AppShell>

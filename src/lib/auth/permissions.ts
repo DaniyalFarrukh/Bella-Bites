@@ -34,6 +34,31 @@ export function getDefaultRouteForRole(role: StaffRole | null | undefined): stri
   return ROLE_DEFAULT_ROUTE[role] || "/";
 }
 
+export function getStaffSignInDestination(role: StaffRole, next?: string | null): string {
+  const fallback = getDefaultRouteForRole(role);
+  if (!next?.startsWith("/") || next.startsWith("//") || /[\\\r\n\t]/.test(next)) {
+    return fallback;
+  }
+
+  try {
+    const origin = "https://kodine.invalid";
+    const destination = new URL(next, origin);
+    const pathname = decodeURIComponent(destination.pathname);
+    if (
+      destination.origin !== origin ||
+      pathname.startsWith("//") ||
+      /[\\\r\n\t]/.test(pathname) ||
+      /^\/(?:login|api|_next)(?:\/|$)/.test(pathname) ||
+      !canAccessRoute(role, pathname)
+    ) {
+      return fallback;
+    }
+    return destination.pathname + destination.search;
+  } catch {
+    return fallback;
+  }
+}
+
 export function canAccessRoute(
   role: StaffRole | null | undefined,
   pathname: string
