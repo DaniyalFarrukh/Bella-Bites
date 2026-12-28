@@ -72,6 +72,7 @@ function CreateOrderContent() {
   const [menuSearch, setMenuSearch] = useState("");
   const [variantItem, setVariantItem] = useState<MenuItem | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [expandedAddonsKey, setExpandedAddonsKey] = useState<string | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
   const [orderType, setOrderType] = useState<OrderType>(presetType);
@@ -695,24 +696,69 @@ function CreateOrderContent() {
                 </div>
 
                 {addons.length > 0 && (
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {addons.map((a) => {
-                      const selected = line.addons.some((x) => x.addon.id === a.id);
-                      return (
+                  <div className="mt-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedAddonsKey((prev) =>
+                            prev === line.key ? null : line.key
+                          )
+                        }
+                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.1] bg-background px-2.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-brand/40 hover:text-foreground"
+                      >
+                        <Plus className="h-3 w-3" />
+                        <span>
+                          {line.addons.length > 0
+                            ? `Add-ons (${line.addons.length})`
+                            : "Add-ons"}
+                        </span>
+                        {expandedAddonsKey === line.key ? (
+                          <ChevronUp className="h-3 w-3 opacity-60" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3 opacity-60" />
+                        )}
+                      </button>
+
+                      {line.addons.map(({ addon }) => (
                         <button
-                          key={a.id}
+                          key={addon.id}
                           type="button"
-                          onClick={() => toggleAddon(line.key, a)}
-                          className={`rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                            selected
-                              ? "border-brand bg-brand-soft text-brand-hover"
-                              : "border-black/[0.08] bg-background text-ink-secondary"
-                          }`}
+                          onClick={() => toggleAddon(line.key, addon)}
+                          title={`Remove ${addon.name}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-brand/30 bg-brand-soft px-2 text-[11px] font-medium text-brand-hover hover:bg-brand/15"
                         >
-                          + {a.name} ({formatPKR(a.price)})
+                          <span>{addon.name}</span>
+                          <X className="h-3 w-3" />
                         </button>
-                      );
-                    })}
+                      ))}
+                    </div>
+
+                    {expandedAddonsKey === line.key && (
+                      <div className="mt-2 space-y-1 rounded-xl border border-black/[0.08] bg-background/70 p-2">
+                        {addons.map((a) => {
+                          const selected = line.addons.some((x) => x.addon.id === a.id);
+                          return (
+                            <button
+                              key={a.id}
+                              type="button"
+                              onClick={() => toggleAddon(line.key, a)}
+                              className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-left text-[12px] transition-colors ${
+                                selected
+                                  ? "border-brand bg-brand-soft font-medium text-brand-hover"
+                                  : "border-transparent bg-white text-foreground hover:border-black/[0.1]"
+                              }`}
+                            >
+                              <span className="truncate pr-2">{a.name}</span>
+                              <span className="shrink-0 tabular-nums text-[11px] font-semibold">
+                                {selected ? "Added · " : "+"}
+                                {formatPKR(a.price)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

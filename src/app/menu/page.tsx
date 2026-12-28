@@ -98,7 +98,7 @@ export default function MenuPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [menuTab, setMenuTab] = useState<"items" | "deals">("items");
+  const [menuTab, setMenuTab] = useState<"items" | "deals" | "addons">("items");
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [soldOutOnly, setSoldOutOnly] = useState(false);
@@ -110,6 +110,13 @@ export default function MenuPage() {
   const [categoryId, setCategoryId] = useState("");
   const [price, setPrice] = useState("850");
   const [desc, setDesc] = useState("");
+
+  // Create / Edit Add-on modal
+  const [addonOpen, setAddonOpen] = useState(false);
+  const [editingAddon, setEditingAddon] = useState<Addon | null>(null);
+  const [addonName, setAddonName] = useState("");
+  const [addonPrice, setAddonPrice] = useState("150");
+  const [addonDesc, setAddonDesc] = useState("");
 
   // Create Deal modal
   const [dealOpen, setDealOpen] = useState(false);
@@ -393,6 +400,104 @@ export default function MenuPage() {
 
   const anyOpen = groupedCategories.some((g, idx) => isGroupOpen(g.category.id, idx));
 
+  const openNewAddonModal = () => {
+    setEditingAddon(null);
+    setAddonName("");
+    setAddonPrice("150");
+    setAddonDesc("");
+    setAddonOpen(true);
+  };
+
+  const openEditAddonModal = (addon: Addon) => {
+    setEditingAddon(addon);
+    setAddonName(addon.name);
+    setAddonPrice(String(addon.price));
+    setAddonDesc(addon.description || "");
+    setAddonOpen(true);
+  };
+
+  const handleSaveAddon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const numericPrice = Number(addonPrice);
+    if (!addonName.trim()) {
+      setError("Enter an add-on name.");
+      return;
+    }
+    if (!Number.isFinite(numericPrice) || numericPrice < 0) {
+      setError("Price must be 0 or greater.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      if (editingAddon) {
+        const { error: err } = await supabase
+          .from("addons")
+          .update({
+            name: addonName.trim(),
+            price: numericPrice,
+            description: addonDesc.trim() || null,
+          })
+          .eq("id", editingAddon.id);
+        if (err) throw err;
+        setNotice(`Updated "${addonName.trim()}" to ${formatPKR(numericPrice)}.`);
+      } else {
+        const { error: err } = await supabase.from("addons").insert({
+          name: addonName.trim(),
+          price: numericPrice,
+          description: addonDesc.trim() || null,
+          is_available: true,
+          is_active: true,
+        });
+        if (err) throw err;
+        setNotice(`Added "${addonName.trim()}" (${formatPKR(numericPrice)}).`);
+      }
+      setAddonOpen(false);
+      setEditingAddon(null);
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save add-on.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const toggleAddonAvailability = async (addon: Addon) => {
+    try {
+      setError(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("addons")
+        .update({ is_available: !addon.is_available })
+        .eq("id", addon.id);
+      if (err) throw err;
+      setNotice(
+        `${addon.name} marked ${!addon.is_available ? "available" : "unavailable"}.`
+      );
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not update add-on.");
+    }
+  };
+
+  const deactivateAddon = async (addon: Addon) => {
+    try {
+      setError(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("addons")
+        .update({ is_active: false, is_available: false })
+        .eq("id", addon.id);
+      if (err) throw err;
+      setNotice(`Removed "${addon.name}" from add-ons.`);
+      await loadData();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not remove add-on.");
+    }
+  };
+
   const toggleAllGroups = () => {
     const next: Record<string, boolean> = {};
     for (const g of groupedCategories) {
@@ -415,11 +520,21 @@ export default function MenuPage() {
           </Link>
           <button
             type="button"
-            onClick={() => (menuTab === "deals" ? setDealOpen(true) : setAddOpen(true))}
+            onClick={() =>
+              menuTab === "deals"
+                ? setDealOpen(true)
+                : menuTab === "addons"
+                ? openNewAddonModal()
+                : setAddOpen(true)
+            }
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover"
           >
             <Plus className="h-4 w-4" strokeWidth={1.75} />
-            {menuTab === "deals" ? "Create deal" : "Add item"}
+            {menuTab === "deals"
+              ? "Create deal"
+              : menuTab === "addons"
+              ? "Add extra"
+              : "Add item"}
           </button>
         </div>
       }
@@ -461,9 +576,100 @@ export default function MenuPage() {
           <Tag className="h-3.5 w-3.5" strokeWidth={1.7} />
           Deals &amp; Combos ({deals.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setMenuTab("addons")}
+          className={`-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 pb-2.5 pt-1 text-[13px] font-medium transition-colors ${
+            menuTab === "addons"
+              ? "border-brand text-foreground"
+              : "border-transparent text-ink-muted hover:text-foreground"
+          }`}
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.7} />
+          Add-ons &amp; Extras ({addons.length})
+        </button>
       </div>
 
-      {menuTab === "deals" ? (
+      {menuTab === "addons" ? (
+        loading ? (
+          <LoadingState label="Loading add-ons..." />
+        ) : addons.length === 0 ? (
+          <EmptyState
+            title="No add-ons yet"
+            description="Set fixed prices for extras like Extra Cheese, Extra Chicken, or sauces so cashiers can tap them quickly during checkout."
+            action={
+              <button
+                type="button"
+                onClick={openNewAddonModal}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-4 text-[13px] font-medium text-white hover:bg-brand-hover"
+              >
+                <Plus className="h-4 w-4" /> Add first extra
+              </button>
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            <p className="text-[13px] text-ink-muted">
+              Set fixed prices for extras like cheese, sauces, chicken, or fries. Changes apply immediately on the New Order screen.
+            </p>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {addons.map((a) => (
+                <div
+                  key={a.id}
+                  className={`flex flex-col justify-between rounded-xl border bg-white p-4 transition-colors ${
+                    a.is_available ? "border-black/[0.08]" : "border-amber-200 bg-amber-50/40"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-[14px] font-semibold text-foreground">
+                        {a.name}
+                      </div>
+                      {a.description && (
+                        <div className="mt-0.5 line-clamp-2 text-[12px] text-ink-muted">
+                          {a.description}
+                        </div>
+                      )}
+                    </div>
+                    <div className="shrink-0 text-[15px] font-semibold tabular-nums text-brand">
+                      {formatPKR(a.price)}
+                    </div>
+                  </div>
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-black/[0.06] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => toggleAddonAvailability(a)}
+                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        a.is_available
+                          ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                          : "bg-amber-100 text-amber-800 hover:bg-amber-200"
+                      }`}
+                    >
+                      {a.is_available ? "Available" : "Sold out"}
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditAddonModal(a)}
+                        className="h-8 rounded-lg border border-black/[0.1] bg-white px-3 text-[12px] font-medium text-foreground hover:bg-subtle"
+                      >
+                        Edit price
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deactivateAddon(a)}
+                        className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )
+      ) : menuTab === "deals" ? (
         loading ? (
           <LoadingState label="Loading deals..." />
         ) : deals.length === 0 ? (
@@ -860,34 +1066,74 @@ export default function MenuPage() {
             );
           })}
 
-          {/* Add-ons Card */}
-          {addons.length > 0 && selectedCategory === "all" && !soldOutOnly && !search.trim() && (
-            <section className="rounded-xl border border-black/[0.08] bg-white p-5">
-              <h2 className="mb-3 text-[15px] font-semibold text-foreground">Add-ons</h2>
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-                {addons.map((a) => (
-                  <div
-                    key={a.id}
-                    className="flex items-center justify-between rounded-lg bg-background px-3.5 py-2.5 text-[13px]"
-                  >
-                    <div className="min-w-0 pr-2">
-                      <div className="truncate font-medium text-foreground">{a.name}</div>
-                      {a.description && (
-                        <div className="truncate text-[12px] text-ink-muted">{a.description}</div>
-                      )}
-                    </div>
-                    <div className="shrink-0 font-semibold tabular-nums text-brand">
-                      {formatPKR(a.price)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
         </div>
       )}
         </>
       )}
+
+      {/* Add / Edit Add-on Modal */}
+      <Modal
+        open={addonOpen}
+        title={editingAddon ? `Edit ${editingAddon.name}` : "Add extra / add-on"}
+        subtitle="Set the fixed price charged whenever cashiers add this extra to an order."
+        onClose={() => {
+          setAddonOpen(false);
+          setEditingAddon(null);
+        }}
+      >
+        <form onSubmit={handleSaveAddon} className="space-y-3 text-[13px]">
+          <div>
+            <label className="mb-1 block font-medium">Name *</label>
+            <input
+              required
+              placeholder="e.g. Extra Cheese"
+              value={addonName}
+              onChange={(e) => setAddonName(e.target.value)}
+              className="h-10 w-full rounded-lg border border-black/[0.12] px-3 outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium">Price (PKR) *</label>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              required
+              value={addonPrice}
+              onChange={(e) => setAddonPrice(e.target.value)}
+              className="h-10 w-full rounded-lg border border-black/[0.12] px-3 tabular-nums outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium">Description (optional)</label>
+            <input
+              placeholder="e.g. Single cheddar slice"
+              value={addonDesc}
+              onChange={(e) => setAddonDesc(e.target.value)}
+              className="h-10 w-full rounded-lg border border-black/[0.12] px-3 outline-none focus:border-brand"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setAddonOpen(false);
+                setEditingAddon(null);
+              }}
+              className="h-9 rounded-lg border border-black/[0.1] px-4 font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="h-9 rounded-lg bg-brand px-4 font-medium text-white hover:bg-brand-hover disabled:opacity-60"
+            >
+              {submitting ? "Saving..." : editingAddon ? "Save changes" : "Add extra"}
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {/* Create Deal Modal */}
       <Modal
