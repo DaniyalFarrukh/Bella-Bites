@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import { buildCsvContent, downloadCsvFile } from "@/lib/domain/workflows";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
@@ -84,7 +85,7 @@ export default function PaymentsPage() {
       if (err) throw err;
       setPayments((data || []) as PaymentWithItems[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load payments. Try again.");
+      setError(getErrorMessage(e, "Could not load payments. Try again."));
     } finally {
       setLoading(false);
     }
@@ -142,17 +143,25 @@ export default function PaymentsPage() {
       loadData();
     } catch (e) {
       setConfirmAction(null);
-      setError(
-        e instanceof Error
-          ? e.message
-          : "Only admins can confirm payments."
-      );
+      setError(getErrorMessage(e, "Only admins can confirm payments."));
     }
   };
 
-  const pendingPayments = payments.filter((p) => p.status === "pending_verification");
+  const pendingPayments = payments.filter(
+    (p) =>
+      p.status === "pending_verification" &&
+      p.orders?.order_type === "delivery" &&
+      p.payment_method !== "cash"
+  );
   const filtered = payments.filter((p) => {
-    if (viewTab === "pending" && p.status !== "pending_verification") return false;
+    if (
+      viewTab === "pending" &&
+      (p.status !== "pending_verification" ||
+        p.orders?.order_type !== "delivery" ||
+        p.payment_method === "cash")
+    ) {
+      return false;
+    }
     if (methodFilter !== "all" && p.payment_method !== methodFilter) return false;
     if (orderTypeFilter !== "all" && p.orders?.order_type !== orderTypeFilter) return false;
     return true;
@@ -403,7 +412,9 @@ export default function PaymentsPage() {
                         <StatusBadge status={p.status} />
                       </td>
                       <td className="px-4 py-3 text-right">
-                        {p.status === "pending_verification" ? (
+                        {p.status === "pending_verification" &&
+                        p.orders?.order_type === "delivery" &&
+                        p.payment_method !== "cash" ? (
                           <div className="inline-flex items-center justify-end gap-1.5">
                             <button
                               type="button"

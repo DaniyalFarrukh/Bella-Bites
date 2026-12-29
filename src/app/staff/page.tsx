@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getRoleDisplayLabel, isStaffRole } from "@/lib/auth/permissions";
 import { STAFF_ROLES, type Profile, type StaffRole } from "@/types/database";
 
@@ -44,7 +45,7 @@ export default function StaffPage() {
         isStaffRole(profile.role) ? profile : { ...profile, role: null, is_active: false }
       ));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load staff");
+      setError(getErrorMessage(e, "Failed to load staff"));
     } finally {
       setLoading(false);
     }
@@ -71,7 +72,7 @@ export default function StaffPage() {
       loadData();
     } catch (e) {
       setPendingChange(null);
-      setError(e instanceof Error ? e.message : "Only admins can update staff roles");
+      setError(getErrorMessage(e, "Only admins can update staff roles"));
     } finally {
       setBusy(false);
     }
@@ -109,7 +110,7 @@ export default function StaffPage() {
       setNotice(`Created ${newRole} account for ${newName.trim()} (${newEmail.trim()}).`);
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create staff account.");
+      setError(getErrorMessage(e, "Could not create staff account."));
     } finally {
       setBusy(false);
     }

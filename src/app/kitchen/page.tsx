@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Order, OrderItem } from "@/types/database";
@@ -183,7 +184,7 @@ export default function KitchenPage() {
     } catch (e) {
       // Roll back if Supabase insert failed
       setDismissedReadyIds((prev) => prev.filter((id) => id !== order.id));
-      setError(e instanceof Error ? e.message : "Could not clear order from board.");
+      setError(getErrorMessage(e, "Could not clear order from board."));
     }
   };
 
@@ -211,7 +212,7 @@ export default function KitchenPage() {
       setNotice("Restored cleared orders on all devices.");
     } catch (e) {
       setDismissedReadyIds(toRestore);
-      setError(e instanceof Error ? e.message : "Could not restore cleared orders.");
+      setError(getErrorMessage(e, "Could not restore cleared orders."));
     }
   };
 
@@ -263,7 +264,7 @@ export default function KitchenPage() {
         setDismissedReadyIds(clearedIds);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load kitchen board. Try refreshing.");
+      setError(getErrorMessage(e, "Could not load kitchen board. Try refreshing."));
     } finally {
       setLoading(false);
     }
@@ -294,7 +295,13 @@ export default function KitchenPage() {
       setNotice(`Started cooking #${order.order_number}.`);
       await loadBoard();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start cooking. Please try again.");
+      const msg =
+        e instanceof Error
+          ? e.message
+          : typeof e === "object" && e !== null && "message" in e
+          ? String((e as { message?: unknown }).message || "")
+          : "";
+      setError(msg || "Could not start cooking. Please try again.");
     } finally {
       setBusyId(null);
     }
@@ -324,7 +331,7 @@ export default function KitchenPage() {
       setNotice(`Order #${order.order_number} marked ready.`);
       await loadBoard();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not mark order ready. Please try again.");
+      setError(getErrorMessage(e, "Could not mark order ready. Please try again."));
     } finally {
       setBusyId(null);
     }

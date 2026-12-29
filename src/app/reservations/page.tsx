@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getKarachiDateKey, hasOverlappingReservation } from "@/lib/domain/workflows";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Reservation, ReservationStatus, RestaurantTable } from "@/types/database";
@@ -53,13 +54,14 @@ export default function ReservationsPage() {
         supabase.from("restaurant_tables").select("*").eq("is_active", true).order("table_number"),
       ]);
       if (rRes.error) throw rRes.error;
+      if (tRes.error) throw tRes.error;
       setReservations((rRes.data || []) as Reservation[]);
       const sortedTables = ((tRes.data || []) as RestaurantTable[]).sort((a, b) =>
         a.table_number.localeCompare(b.table_number, undefined, { numeric: true, sensitivity: "base" })
       );
       setTables(sortedTables);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load reservations");
+      setError(getErrorMessage(e, "Failed to load reservations"));
     } finally {
       setLoading(false);
     }
@@ -142,7 +144,7 @@ export default function ReservationsPage() {
       setNotice(`Reservation ${code} confirmed.`);
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save reservation");
+      setError(getErrorMessage(e, "Failed to save reservation"));
     } finally {
       setBusy(false);
     }
@@ -183,7 +185,7 @@ export default function ReservationsPage() {
       }
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update reservation");
+      setError(getErrorMessage(e, "Failed to update reservation"));
     } finally {
       setBusy(false);
     }

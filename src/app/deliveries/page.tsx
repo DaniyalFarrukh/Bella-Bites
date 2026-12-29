@@ -9,6 +9,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { RIDER_TABS, SectionTabs } from "@/components/SectionTabs";
 import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
@@ -99,6 +100,7 @@ export default function DeliveriesPage() {
   const [collectedAmount, setCollectedAmount] = useState("");
   const [collectedRef, setCollectedRef] = useState("");
   const [showFinished, setShowFinished] = useState(false);
+  const [riderTab, setRiderTab] = useState<"active" | "history">("active");
 
   const loadData = useCallback(async () => {
     if (!isConfigured) {
@@ -168,7 +170,7 @@ export default function DeliveriesPage() {
       }
       setPaymentsByOrder(pMap);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load deliveries.");
+      setError(getErrorMessage(e, "Could not load deliveries."));
     } finally {
       setLoading(false);
     }
@@ -279,7 +281,7 @@ export default function DeliveriesPage() {
       setNotice(`${rider.full_name} is back at the restaurant and free for the next order.`);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not mark rider as back.");
+      setError(getErrorMessage(e, "Could not mark rider as back."));
     } finally {
       setBusyId(null);
     }
@@ -408,7 +410,7 @@ export default function DeliveriesPage() {
       setDeliverModalOrder(null);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not confirm delivery.");
+      setError(getErrorMessage(e, "Could not confirm delivery."));
     } finally {
       setBusyId(null);
     }
@@ -439,7 +441,7 @@ export default function DeliveriesPage() {
       setNotice(message);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update delivery status.");
+      setError(getErrorMessage(e, "Could not update delivery status."));
     } finally {
       setBusyId(null);
     }
@@ -463,10 +465,14 @@ export default function DeliveriesPage() {
     const digitalMethod =
       pendingDigitalPayment?.payment_method || order.preferred_payment_method;
 
+    const isFullyVerified =
+      order.payment_status === "verified" || due < 1 || Boolean(assign?.cash_settled);
+
     const riderAlreadyCollectedAllCash =
-      riderCashCollected >= total ||
-      verifiedPaid + riderCashCollected >= total ||
-      hasPendingCash;
+      !isFullyVerified &&
+      (riderCashCollected >= total ||
+        verifiedPaid + riderCashCollected >= total ||
+        hasPendingCash);
 
     const isPendingDigital =
       hasPendingDigital ||
@@ -474,8 +480,6 @@ export default function DeliveriesPage() {
         ["easypaisa", "jazzcash", "bank_transfer"].includes(
           order.preferred_payment_method || ""
         ));
-
-    const isFullyVerified = order.payment_status === "verified" || due <= 0;
 
     return {
       assign,
@@ -892,12 +896,122 @@ export default function DeliveriesPage() {
         </div>
       )}
 
-      {loading ? (
+      {/* Rider Mobile-Friendly Tabs: Active vs Delivered History */}
+      {role === "rider" && !loading && (
+        <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-xl bg-subtle p-1">
+          <button
+            type="button"
+            onClick={() => setRiderTab("active")}
+            className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors ${
+              riderTab === "active"
+                ? "bg-white text-foreground shadow-xs"
+                : "text-ink-secondary hover:text-foreground"
+            }`}
+          >
+            Active ({activeDeliveries.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setRiderTab("history")}
+            className={`flex h-10 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors ${
+              riderTab === "history"
+                ? "bg-white text-foreground shadow-xs"
+                : "text-ink-secondary hover:text-foreground"
+            }`}
+          >
+            Delivered ({finishedDeliveries.length})
+          </button>
+        </div>
+      )}
+
+      {role === "rider" && !loading && riderTab === "history" ? (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+              <div className="text-[12px] font-medium text-emerald-800">Total delivered</div>
+              <div className="mt-1 text-[26px] font-bold tabular-nums text-emerald-950">
+                {finishedDeliveries.length}
+              </div>
+            </div>
+            <div className="rounded-xl border border-black/[0.08] bg-white p-4">
+              <div className="text-[12px] font-medium text-ink-muted">Total collected</div>
+              <div className="mt-1 truncate text-[22px] font-bold tabular-nums text-navy sm:text-[26px]">
+                {formatPKR(
+                  finishedDeliveries.reduce(
+                    (sum, o) =>
+                      sum +
+                      Math.max(
+                        Number(assignmentsByOrder[o.id]?.cash_collected || 0),
+                        Number(o.paid_amount || 0)
+                      ),
+                    0
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+
+          {finishedDeliveries.length === 0 ? (
+            <EmptyState
+              title="No delivered orders yet"
+              description="Orders you deliver will appear here with total count and cash collected."
+            />
+          ) : (
+            <div className="space-y-2.5">
+              {finishedDeliveries.map((order) => {
+                const deliveredAt = order.delivered_at || order.updated_at || order.created_at;
+                return (
+                  <div
+                    key={order.id}
+                    className="rounded-xl border border-black/[0.08] bg-white p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[14px] font-semibold tabular-nums text-foreground">
+                            #{order.order_number}
+                          </span>
+                          <span className="inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                            Delivered
+                          </span>
+                        </div>
+                        <div className="mt-1 truncate text-[14px] font-medium text-foreground">
+                          {order.customer_name || "Customer"}
+                        </div>
+                        <div className="truncate text-[12px] text-ink-muted">
+                          {getShortArea(order.delivery_address)}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-[15px] font-bold tabular-nums text-foreground">
+                          {formatPKR(order.total_amount)}
+                        </div>
+                        <div className="mt-1 text-[11px] text-ink-muted">
+                          {new Date(deliveredAt).toLocaleString("en-PK", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      ) : loading ? (
         <LoadingState />
       ) : activeDeliveries.length === 0 ? (
         <EmptyState
           title="No active deliveries"
-          description="Create a delivery order to assign a rider and dispatch it here."
+          description={
+            role === "rider"
+              ? "New orders assigned to you will appear here."
+              : "Create a delivery order to assign a rider and dispatch it here."
+          }
         />
       ) : (
         <div className="space-y-8">
@@ -943,7 +1057,7 @@ export default function DeliveriesPage() {
         </div>
       )}
 
-      {finishedDeliveries.length > 0 && (
+      {role !== "rider" && finishedDeliveries.length > 0 && (
         <div className="mt-6">
           <button
             type="button"

@@ -7,6 +7,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
 import { ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import type { Ingredient } from "@/types/database";
 
@@ -34,7 +35,7 @@ export default function PhysicalStockCountsPage() {
       if (err) throw err;
       setIngredients((data || []) as Ingredient[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load ingredients");
+      setError(getErrorMessage(e, "Failed to load ingredients"));
     } finally {
       setLoading(false);
     }
@@ -95,7 +96,7 @@ export default function PhysicalStockCountsPage() {
       loadData();
     } catch (e) {
       setConfirmIng(null);
-      setError(e instanceof Error ? e.message : "Adjustment failed");
+      setError(getErrorMessage(e, "Adjustment failed"));
     } finally {
       setBusyId(null);
     }
@@ -138,7 +139,7 @@ export default function PhysicalStockCountsPage() {
       );
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Bulk save failed");
+      setError(getErrorMessage(e, "Bulk save failed"));
     } finally {
       setBulkSaving(false);
     }

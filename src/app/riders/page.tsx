@@ -8,6 +8,7 @@ import { RIDER_TABS, SectionTabs } from "@/components/SectionTabs";
 import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Order, Rider } from "@/types/database";
 
@@ -54,7 +55,7 @@ export default function RidersPage() {
       setRiders((rRes.data || []) as Rider[]);
       setActiveOrders((oRes.data || []) as Order[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load riders. Try again.");
+      setError(getErrorMessage(e, "Could not load riders. Try again."));
     } finally {
       setLoading(false);
     }
@@ -86,7 +87,7 @@ export default function RidersPage() {
       );
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update rider status.");
+      setError(getErrorMessage(e, "Could not update rider status."));
     } finally {
       setBusyRiderId(null);
     }
@@ -104,7 +105,7 @@ export default function RidersPage() {
       if (err) throw err;
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update rider status.");
+      setError(getErrorMessage(e, "Could not update rider status."));
     } finally {
       setBusyRiderId(null);
     }
@@ -158,7 +159,7 @@ export default function RidersPage() {
       setPassword("");
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not add rider. Try again.");
+      setError(getErrorMessage(e, "Could not add rider. Try again."));
     } finally {
       setSubmitting(false);
     }

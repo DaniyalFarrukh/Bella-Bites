@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { canCreateOrders, isStaffRole } from "@/lib/auth/permissions";
 import type {
   Addon,
@@ -290,7 +291,7 @@ async function runSyncLoop(): Promise<{
         );
         break;
       }
-      const message = err instanceof Error ? err.message : "Could not sync order";
+      const message = getErrorMessage(err, "Could not sync order");
       writeQueue(
         readQueue().map((e) =>
           e.id === entry.id ? { ...e, status: "failed", error: message } : e

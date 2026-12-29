@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { evaluateRiderSettlement, formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Rider, RiderSettlement } from "@/types/database";
@@ -89,15 +90,17 @@ export default function RiderSettlementsPage() {
           .order("delivered_at", { ascending: false }),
       ]);
       if (sRes.error) throw sRes.error;
+      if (rRes.error) throw rRes.error;
+      if (aRes.error) throw aRes.error;
       setSettlements((sRes.data || []) as RiderSettlement[]);
       setRiders((rRes.data || []) as Rider[]);
-      // Strictly delivery orders only
+      // Strictly delivery orders only, ignoring sub-rupee rounding dust (< PKR 1)
       const deliveryOnly = ((aRes.data || []) as unknown as UnsettledAssignmentRow[]).filter(
-        (a) => a.orders?.order_type === "delivery" && Number(a.orders?.balance_due ?? 1) > 0
+        (a) => a.orders?.order_type === "delivery" && Number(a.orders?.balance_due ?? 0) >= 1
       );
       setUnsettledAssignments(deliveryOnly);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load settlements.");
+      setError(getErrorMessage(e, "Could not load settlements."));
     } finally {
       setLoading(false);
     }
@@ -149,7 +152,7 @@ export default function RiderSettlementsPage() {
       );
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not record settlement.");
+      setError(getErrorMessage(e, "Could not record settlement."));
     } finally {
       setBusy(false);
     }
@@ -187,7 +190,7 @@ export default function RiderSettlementsPage() {
       setReceiveNotes("");
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update settlement.");
+      setError(getErrorMessage(e, "Could not update settlement."));
     } finally {
       setBusy(false);
     }
@@ -215,7 +218,7 @@ export default function RiderSettlementsPage() {
       const newDue = Number(data?.balance_due ?? 0);
       setNotice(
         `Received ${formatPKR(amt)} from ${riderName} for #${order.order_number}. ${
-          newDue <= 0 ? "Order is now Paid." : `Remaining balance: ${formatPKR(newDue)}.`
+          newDue < 1 ? "Order is now Paid." : `Remaining balance: ${formatPKR(newDue)}.`
         }`
       );
       setCollectAssignment(null);
@@ -223,7 +226,7 @@ export default function RiderSettlementsPage() {
       setCollectNotes("");
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not collect cash from rider.");
+      setError(getErrorMessage(e, "Could not collect cash from rider."));
     } finally {
       setBusy(false);
     }

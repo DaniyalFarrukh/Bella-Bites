@@ -6,6 +6,7 @@ import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
@@ -74,28 +75,30 @@ export default function ShiftsPage() {
             .gte("verified_at", active.opened_at),
           supabase
             .from("refunds")
-            .select("amount")
-            .eq("refund_method", "cash")
+            .select("amount, refund_method")
             .gte("processed_at", active.opened_at),
         ]);
-        const sales = (oRes.data || []).reduce((s, r) => s + Number(r.total_amount || 0), 0);
         const cash = (pRes.data || [])
           .filter((p) => p.payment_method === "cash")
           .reduce((s, p) => s + Number(p.amount || 0), 0);
-        const cashRefunds = (rRes.data || []).reduce((s, r) => s + Number(r.amount || 0), 0);
         const digital = (pRes.data || [])
           .filter((p) => p.payment_method !== "cash")
           .reduce((s, p) => s + Number(p.amount || 0), 0);
+        const cashRefunds = (rRes.data || [])
+          .filter((r) => r.refund_method === "cash")
+          .reduce((s, r) => s + Number(r.amount || 0), 0);
+        const totalRefunds = (rRes.data || []).reduce((s, r) => s + Number(r.amount || 0), 0);
+        const verifiedSales = Math.max(0, cash + digital - totalRefunds);
         setLiveStats({
           orders: (oRes.data || []).length,
-          sales,
+          sales: verifiedSales,
           cash: Math.max(0, cash - cashRefunds),
           cashRefunds,
           digital,
         });
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load shifts.");
+      setError(getErrorMessage(e, "Could not load shifts."));
     } finally {
       setLoading(false);
     }
@@ -132,7 +135,7 @@ export default function ShiftsPage() {
       setNotice(`Shift ${data?.shift_number || ""} opened with ${formatPKR(openingCash)}.`);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not open shift.");
+      setError(getErrorMessage(e, "Could not open shift."));
     } finally {
       setBusy(false);
     }
@@ -163,7 +166,7 @@ export default function ShiftsPage() {
       );
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not close shift.");
+      setError(getErrorMessage(e, "Could not close shift."));
     } finally {
       setBusy(false);
     }

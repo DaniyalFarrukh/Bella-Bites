@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -32,12 +32,12 @@ import {
   Wallet,
   X,
 } from "lucide-react";
-import { BellaLogo } from "./BellaLogo";
 import { OfflineSyncBar } from "./OfflineSyncBar";
 import { QuickJumpModal } from "./QuickJumpModal";
 import { DialogFrame } from "./ui/DialogFrame";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import {
   canAccessRoute,
   canCreateOrders,
@@ -52,6 +52,7 @@ const NAV_SECTIONS = [
     label: "Operations",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+      { href: "/shifts", label: "Shifts", icon: Clock },
       { href: "/orders", label: "Orders", icon: ClipboardList },
       { href: "/tables", label: "Tables", icon: Utensils },
       { href: "/reservations", label: "Reservations", icon: CalendarClock },
@@ -81,7 +82,6 @@ const NAV_SECTIONS = [
   {
     label: "Management",
     items: [
-      { href: "/shifts", label: "Shifts", icon: Clock },
       { href: "/reports", label: "Reports", icon: BarChart3 },
       { href: "/staff", label: "Staff", icon: Users },
       { href: "/settings", label: "Settings", icon: Settings },
@@ -217,6 +217,40 @@ export function AppShell({
   }, [isConfigured]);
 
   const role = profile?.is_active && isStaffRole(profile.role) ? profile.role : null;
+
+  const refreshActiveShift = useCallback(async () => {
+    if (!isConfigured || (role !== "admin" && role !== "cashier")) {
+      setActiveShiftLabel(null);
+      return;
+    }
+    const supabase = createClient();
+    const { data: shift } = await supabase
+      .from("staff_shifts")
+      .select("opened_at")
+      .eq("status", "open")
+      .order("opened_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (shift?.opened_at) {
+      setActiveShiftLabel(
+        new Date(shift.opened_at).toLocaleTimeString("en-PK", {
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+      );
+    } else {
+      setActiveShiftLabel(null);
+    }
+  }, [isConfigured, role]);
+
+  useEffect(() => {
+    refreshActiveShift();
+  }, [refreshActiveShift, pathname]);
+
+  useRealtimeRefresh(["staff_shifts"], refreshActiveShift, {
+    enabled: isConfigured && (role === "admin" || role === "cashier"),
+  });
+
   const homeHref = getDefaultRouteForRole(role);
   const routeAllowed = !isConfigured || (roleLoaded && Boolean(role) && canAccessRoute(role, pathname));
 
@@ -247,13 +281,6 @@ export function AppShell({
     if (href === "/riders") return pathname === "/riders";
     return pathname === href || pathname.startsWith(`${href}/`);
   };
-
-  const initials = (profile?.full_name || "BB")
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0]?.toUpperCase())
-    .join("");
 
   const renderSidebarContent = (collapsed: boolean, inDrawer = false) => (
     <div className="bb-sidebar-bg flex h-full min-h-0 flex-col overflow-y-auto text-white">
@@ -329,17 +356,27 @@ export function AppShell({
             <div className="truncate text-[13px] font-semibold text-white">
               {profile?.full_name || "Bella Bite staff"}
             </div>
-            <div className="flex items-center gap-1.5 text-[11px] text-white/75">
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  activeShiftLabel ? "bg-emerald-400" : "bg-white/40"
-                }`}
-              />
-              <span className="truncate">
-                {role ? getRoleDisplayLabel(role) : "Staff"}
-                {activeShiftLabel ? ` · Shift ${activeShiftLabel}` : ""}
-              </span>
-            </div>
+            {role === "admin" || role === "cashier" ? (
+              <Link
+                href="/shifts"
+                className="flex items-center gap-1.5 text-[11px] text-white/80 hover:text-white"
+              >
+                <span
+                  className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                    activeShiftLabel ? "bg-emerald-400" : "bg-amber-400"
+                  }`}
+                />
+                <span className="truncate">
+                  {getRoleDisplayLabel(role)}
+                  {activeShiftLabel ? " · Shift open" : " · No shift (Open)"}
+                </span>
+              </Link>
+            ) : (
+              <div className="flex items-center gap-1.5 text-[11px] text-white/75">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" />
+                <span className="truncate">{role ? getRoleDisplayLabel(role) : "Staff"}</span>
+              </div>
+            )}
           </div>
         </div>
       )}

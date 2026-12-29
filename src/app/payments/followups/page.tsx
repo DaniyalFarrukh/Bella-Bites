@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { buildWhatsAppDraftUrl, generatePaymentReminderMessage } from "@/lib/domain/workflows";
 import type { PaymentFollowup } from "@/types/database";
 
@@ -33,7 +34,7 @@ export default function PaymentFollowupsPage() {
       if (err) throw err;
       setFollowups((data || []) as PaymentFollowup[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load follow-ups");
+      setError(getErrorMessage(e, "Failed to load follow-ups"));
     } finally {
       setLoading(false);
     }
@@ -49,15 +50,21 @@ export default function PaymentFollowupsPage() {
   };
 
   const updateStatus = async (id: string, status: "contacted" | "resolved") => {
-    const supabase = createClient();
-    await supabase
-      .from("payment_followups")
-      .update({
-        status,
-        resolved_at: status === "resolved" ? new Date().toISOString() : null,
-      })
-      .eq("id", id);
-    loadData();
+    try {
+      setError(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("payment_followups")
+        .update({
+          status,
+          resolved_at: status === "resolved" ? new Date().toISOString() : null,
+        })
+        .eq("id", id);
+      if (err) throw err;
+      loadData();
+    } catch (e) {
+      setError(getErrorMessage(e, "Could not update follow-up status."));
+    }
   };
 
   return (

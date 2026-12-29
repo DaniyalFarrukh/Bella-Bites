@@ -9,6 +9,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { EmptyState, ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type { Order, OrderType, StaffRole } from "@/types/database";
@@ -30,13 +31,14 @@ function getAccountName(method: string | null | undefined): string {
   if (method === "easypaisa") return "Easypaisa";
   if (method === "jazzcash") return "JazzCash";
   if (method === "bank_transfer") return "bank";
+  if (method === "card") return "Card";
   return "online";
 }
 
 function isFinishedAndPaid(order: Order): boolean {
   if (order.status === "cancelled") return true;
-  if (order.status === "completed" && Number(order.balance_due) <= 0) return true;
-  if (order.delivery_status === "delivered" && Number(order.balance_due) <= 0) return true;
+  if (order.status === "completed" && Number(order.balance_due) < 1) return true;
+  if (order.delivery_status === "delivered" && Number(order.balance_due) < 1) return true;
   return false;
 }
 
@@ -53,7 +55,7 @@ function getSimpleStatus(
     }
     if (order.delivery_status === "delivered") {
       if (
-        Number(order.balance_due) <= 0 ||
+        Number(order.balance_due) < 1 ||
         opts?.riderCashCollected ||
         opts?.hasPendingDigital ||
         order.payment_status === "pending_verification"
@@ -114,7 +116,7 @@ function getAmountLabel(
   if (order.status === "cancelled") {
     return { amount: formatPKR(total), state: "Cancelled", warn: false };
   }
-  if (due <= 0) {
+  if (due < 1) {
     return { amount: formatPKR(total), state: "Paid", warn: false };
   }
   if (order.order_type === "delivery" && order.delivery_status === "delivered") {
@@ -197,9 +199,7 @@ export default function OrdersPage() {
   const [paymentsByOrder, setPaymentsByOrder] = useState<Record<string, OrderPaymentInfo[]>>({});
   const [role, setRole] = useState<StaffRole | null>(null);
   const [loading, setLoading] = useState(isConfigured);
-  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabKey>("active");
   const [lateOnly, setLateOnly] = useState(false);
@@ -307,9 +307,7 @@ export default function OrdersPage() {
       setPaymentsByOrder(pMap);
     } catch (e) {
       setError(
-        e instanceof Error
-          ? `${e.message}. Check your connection and tap Retry.`
-          : "Could not load orders. Check your connection and tap Retry."
+        `${getErrorMessage(e, "Could not load orders")}. Check your connection and tap Retry.`
       );
     } finally {
       setLoading(false);
@@ -384,7 +382,7 @@ export default function OrdersPage() {
     if (order.status === "cancelled") return { text: "Cancelled", urgent: false };
     if (
       (order.delivery_status === "delivered" || order.status === "completed") &&
-      Number(order.balance_due) > 0
+      Number(order.balance_due) >= 1
     ) {
       return { text: "Money due", urgent: true };
     }
@@ -397,119 +395,18 @@ export default function OrdersPage() {
     return { text: `${formatElapsed(mins)} waiting`, urgent: false };
   };
 
-  const handleStartCooking = async (order: Order) => {
-    setBusyId(order.id);
-    setError(null);
-    setNotice(null);
-    try {
-      const supabase = createClient();
-      const { error: err } = await supabase.rpc("record_kitchen_preparation", {
-        p_order_id: order.id,
-        p_order_item_ids: null,
-        p_notes: "Started from Orders screen",
-      });
-      if (err) throw err;
-      setNotice(`Started cooking #${order.order_number}. Recipe stock was updated once.`);
-      await loadOrders();
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? `Could not start cooking: ${e.message}`
-          : "Could not start cooking. Please try again."
-      );
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleMarkReady = async (order: Order) => {
-    setBusyId(order.id);
-    setError(null);
-    setNotice(null);
-    try {
-      const supabase = createClient();
-      await supabase
-        .from("order_items")
-        .update({ kitchen_status: "ready", ready_at: new Date().toISOString() })
-        .eq("order_id", order.id);
-
-      const patch: Record<string, unknown> = {
-        status: "ready",
-        kitchen_status: "ready",
-        ready_at: new Date().toISOString(),
-      };
-      if (order.order_type === "delivery" && order.delivery_status === "awaiting_preparation") {
-        patch.delivery_status = "ready_for_dispatch";
-      }
-      const { error: err } = await supabase.from("orders").update(patch).eq("id", order.id);
-      if (err) throw err;
-      setNotice(`Order #${order.order_number} is now ready.`);
-      await loadOrders();
-    } catch (e) {
-      setError(
-        e instanceof Error
-          ? `Could not mark order ready: ${e.message}`
-          : "Could not mark order ready. Please try again."
-      );
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   type NextStep =
     | { kind: "button"; label: string; onClick: () => void; style: "solid" | "outlined" }
     | { kind: "label"; label: string };
 
   const getNextStep = (order: Order): NextStep => {
-    const isAlreadyOutOrDelivered =
-      order.order_type === "delivery" &&
-      (order.delivery_status === "rider_assigned" ||
-        order.delivery_status === "dispatched" ||
-        order.delivery_status === "delivered");
-
-    const isUnstarted =
-      order.status === "draft" ||
-      order.status === "confirmed" ||
-      order.kitchen_status === "new" ||
-      order.kitchen_status === "pending";
-
-    if (
-      !isAlreadyOutOrDelivered &&
-      order.status !== "cancelled" &&
-      order.status !== "completed" &&
-      order.kitchen_status !== "ready" &&
-      order.kitchen_status !== "preparing" &&
-      isUnstarted
-    ) {
-      return {
-        kind: "button",
-        label: "Start cooking",
-        onClick: () => handleStartCooking(order),
-        style: "solid",
-      };
-    }
-
-    if (
-      !isAlreadyOutOrDelivered &&
-      order.status !== "cancelled" &&
-      order.status !== "completed" &&
-      (order.status === "preparing" || order.kitchen_status === "preparing")
-    ) {
-      return {
-        kind: "button",
-        label: "Mark ready",
-        onClick: () => handleMarkReady(order),
-        style: "solid",
-      };
-    }
-
     const flags = getDeliveryPaymentFlags(order);
 
     if (
       order.order_type === "delivery" &&
       order.delivery_status === "delivered" &&
       flags.riderCashCollected &&
-      Number(order.balance_due) > 0
+      Number(order.balance_due) >= 1
     ) {
       return {
         kind: "button",
@@ -519,7 +416,12 @@ export default function OrdersPage() {
       };
     }
 
-    if (order.payment_status === "pending_verification" || flags.hasPendingDigital) {
+    if (
+      order.order_type === "delivery" &&
+      (flags.hasPendingDigital ||
+        (order.payment_status === "pending_verification" &&
+          order.preferred_payment_method !== "cash"))
+    ) {
       if (canVerifyPayments) {
         return {
           kind: "button",
@@ -534,7 +436,7 @@ export default function OrdersPage() {
       };
     }
 
-    if (Number(order.balance_due) > 0 && order.status !== "cancelled") {
+    if (Number(order.balance_due) >= 1 && order.status !== "cancelled") {
       return {
         kind: "button",
         label: "Take payment",
@@ -557,7 +459,6 @@ export default function OrdersPage() {
     const waiting = getWaitingInfo(order);
     const payment = getAmountLabel(order, flags);
     const nextStep = getNextStep(order);
-    const isBusy = busyId === order.id;
     const isMenuOpen = openMenuId === order.id;
 
     return (
@@ -611,15 +512,14 @@ export default function OrdersPage() {
           {nextStep.kind === "button" ? (
             <button
               type="button"
-              disabled={isBusy}
               onClick={nextStep.onClick}
-              className={`inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3 text-[12px] font-medium transition-colors disabled:opacity-60 md:h-8 md:min-w-[104px] md:flex-none ${
+              className={`inline-flex h-9 flex-1 items-center justify-center rounded-lg px-3 text-[12px] font-medium transition-colors md:h-8 md:min-w-[104px] md:flex-none ${
                 nextStep.style === "solid"
                   ? "bg-brand text-white hover:bg-brand-hover"
                   : "border border-black/[0.15] bg-white text-foreground hover:bg-subtle"
               }`}
             >
-              {isBusy ? "Working..." : nextStep.label}
+              {nextStep.label}
             </button>
           ) : (
             <span className="inline-flex h-9 flex-1 items-center justify-center px-2 text-[12px] font-medium text-ink-secondary md:h-8 md:min-w-[104px] md:flex-none">
@@ -751,11 +651,6 @@ export default function OrdersPage() {
       {error && (
         <div className="mb-3">
           <ErrorBanner message={error} onRetry={loadOrders} />
-        </div>
-      )}
-      {notice && (
-        <div className="mb-3 rounded-lg bg-emerald-50 px-4 py-2.5 text-[13px] font-medium text-emerald-800">
-          {notice}
         </div>
       )}
 

@@ -11,13 +11,32 @@ import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
-import type { Order, OrderItem, Reservation, RestaurantTable, TableStatus } from "@/types/database";
+import type { Order, OrderItem, Reservation, RestaurantTable, StaffRole, TableStatus } from "@/types/database";
 
 type FilterKey = "all" | "available" | "occupied" | "reserved" | "cleaning";
 type RichOrder = Order & { order_items?: OrderItem[] };
 
 const TIME_ZONE = "Asia/Karachi";
 const AREA_ORDER = ["Main Hall", "Family Hall", "Outdoor Patio"];
+
+function getDbErrorMessage(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  const code =
+    typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code || "") : "";
+  const msg =
+    err instanceof Error
+      ? err.message
+      : typeof err === "object" && "message" in err
+      ? String((err as { message?: unknown }).message || "")
+      : "";
+  if (code === "23505" || msg.toLowerCase().includes("duplicate key")) {
+    return "A table with that name already exists. Choose a different table name or prefix.";
+  }
+  if (code === "42501" || msg.toLowerCase().includes("row-level security")) {
+    return "Permission denied — please sign in with an active Admin account.";
+  }
+  return msg || fallback;
+}
 
 function toKarachiDateKey(input: Date | string): string {
   const d = typeof input === "string" ? new Date(input) : input;
@@ -74,6 +93,7 @@ export default function TablesPage() {
   const { isConfigured } = getSupabaseEnv();
 
   const [tables, setTables] = useState<RestaurantTable[]>([]);
+  const [role, setRole] = useState<StaffRole | null>(null);
   const [orders, setOrders] = useState<RichOrder[]>([]);
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [loading, setLoading] = useState(isConfigured);
@@ -86,11 +106,18 @@ export default function TablesPage() {
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [nowMs, setNowMs] = useState<number | null>(null);
 
-  // Add Table modal
+  // Add / Edit Table modal
   const [addOpen, setAddOpen] = useState(false);
+  const [addMode, setAddMode] = useState<"single" | "bulk">("single");
+  const [editingTable, setEditingTable] = useState<RestaurantTable | null>(null);
   const [tableNumber, setTableNumber] = useState("");
   const [section, setSection] = useState("Main Hall");
+  const [customSection, setCustomSection] = useState("");
   const [capacity, setCapacity] = useState(4);
+  const [bulkPrefix, setBulkPrefix] = useState("T");
+  const [bulkStart, setBulkStart] = useState(1);
+  const [bulkCount, setBulkCount] = useState(4);
+  const [showBulkNaming, setShowBulkNaming] = useState(false);
 
   // Move Table modal
   const [moveOpen, setMoveOpen] = useState(false);
@@ -110,7 +137,10 @@ export default function TablesPage() {
     try {
       setError(null);
       const supabase = createClient();
-      const [tRes, oRes, rRes] = await Promise.all([
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const [tRes, oRes, rRes, pRes] = await Promise.all([
         supabase.from("restaurant_tables").select("*").eq("is_active", true),
         supabase
           .from("orders")
@@ -123,10 +153,14 @@ export default function TablesPage() {
           .select("*")
           .eq("status", "confirmed")
           .order("starts_at", { ascending: true }),
+        user
+          ? supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
       if (tRes.error) throw tRes.error;
       if (oRes.error) throw oRes.error;
       if (rRes.error) throw rRes.error;
+      if (pRes.data?.role) setRole(pRes.data.role as StaffRole);
 
       setTables((tRes.data || []) as RestaurantTable[]);
       const activeDineIn = ((oRes.data || []) as RichOrder[]).filter(
@@ -327,28 +361,161 @@ export default function TablesPage() {
     }
   };
 
-  const handleAddTable = async (e: React.FormEvent) => {
+  const availableHalls = useMemo(() => {
+    const defaults = ["Main Hall", "Family Hall", "Outdoor Patio"];
+    const set = new Set<string>(defaults);
+    for (const t of tables) {
+      if (t.section?.trim()) set.add(t.section.trim());
+    }
+    return Array.from(set);
+  }, [tables]);
+
+  const suggestBulkForHall = (hallName: string) => {
+    const clean = hallName.trim();
+    const inHall = tables.filter((t) => t.section.toLowerCase() === clean.toLowerCase());
+    const prefix =
+      clean.toLowerCase().includes("family")
+        ? "F"
+        : clean.toLowerCase().includes("outdoor") || clean.toLowerCase().includes("patio")
+        ? "P"
+        : clean.toLowerCase().includes("main")
+        ? "T"
+        : (clean[0] || "T").toUpperCase();
+    let maxNum = 0;
+    for (const t of inHall) {
+      const m = t.table_number.match(/^([A-Za-z-]+)(\d+)$/);
+      if (m && m[1].toUpperCase() === prefix.toUpperCase()) {
+        maxNum = Math.max(maxNum, Number(m[2]));
+      }
+    }
+    setBulkPrefix(prefix);
+    setBulkStart(maxNum > 0 ? maxNum + 1 : inHall.length + 1);
+  };
+
+  const openAddTableModal = () => {
+    const defaultHall = availableHalls[0] || "Main Hall";
+    setEditingTable(null);
+    setAddMode("single");
+    setTableNumber("");
+    setSection(defaultHall);
+    setCustomSection("");
+    setCapacity(4);
+    setBulkCount(4);
+    setShowBulkNaming(false);
+    suggestBulkForHall(defaultHall);
+    setAddOpen(true);
+  };
+
+  const openEditTableModal = (table: RestaurantTable) => {
+    setEditingTable(table);
+    setAddMode("single");
+    setTableNumber(table.table_number);
+    setSection(availableHalls.includes(table.section) ? table.section : "__custom__");
+    setCustomSection(availableHalls.includes(table.section) ? "" : table.section);
+    setCapacity(table.capacity);
+    setAddOpen(true);
+  };
+
+  const handleSaveTable = async (e: React.FormEvent) => {
     e.preventDefault();
+    const resolvedSection =
+      section === "__custom__" ? customSection.trim() : section.trim();
+    if (!resolvedSection) {
+      setError("Please enter a hall / area name.");
+      return;
+    }
+    const safeCapacity = Math.max(1, Math.min(30, Number(capacity) || 4));
+
     setBusy(true);
     setError(null);
     setNotice(null);
     try {
       const supabase = createClient();
+
+      if (editingTable) {
+        const cleanName = tableNumber.trim();
+        if (!cleanName) throw new Error("Enter a table name.");
+        const { error: err } = await supabase
+          .from("restaurant_tables")
+          .update({
+            table_number: cleanName,
+            section: resolvedSection,
+            capacity: safeCapacity,
+          })
+          .eq("id", editingTable.id);
+        if (err) throw err;
+        setAddOpen(false);
+        setEditingTable(null);
+        setNotice(`Updated "${cleanName}" (${resolvedSection} · ${safeCapacity} seats).`);
+        await loadData();
+        return;
+      }
+
+      if (addMode === "bulk") {
+        const count = Math.max(1, Math.min(30, Number(bulkCount) || 1));
+        const start = Math.max(1, Number(bulkStart) || 1);
+        const prefix = bulkPrefix.trim();
+        const rows = Array.from({ length: count }, (_, idx) => ({
+          table_number: `${prefix}${start + idx}`,
+          section: resolvedSection,
+          capacity: safeCapacity,
+          status: "available",
+          is_active: true,
+        }));
+        const { error: err } = await supabase.from("restaurant_tables").insert(rows);
+        if (err) throw err;
+        setAddOpen(false);
+        setNotice(
+          `Added ${count} table${count === 1 ? "" : "s"} (${rows[0].table_number}–${rows[rows.length - 1].table_number}) to ${resolvedSection}.`
+        );
+        await loadData();
+        return;
+      }
+
+      const cleanName = tableNumber.trim();
+      if (!cleanName) throw new Error("Enter a table name.");
       const { error: err } = await supabase.from("restaurant_tables").insert({
-        table_number: tableNumber.trim().toUpperCase(),
-        section,
-        capacity,
+        table_number: cleanName,
+        section: resolvedSection,
+        capacity: safeCapacity,
         status: "available",
+        is_active: true,
       });
       if (err) throw err;
       setAddOpen(false);
       setTableNumber("");
-      setNotice(`Table ${tableNumber.trim().toUpperCase()} added.`);
+      setNotice(`Added "${cleanName}" to ${resolvedSection}.`);
       await loadData();
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "Only admins can add tables."
-      );
+      setError(getDbErrorMessage(e, "Could not save table. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleRemoveTable = async (table: RestaurantTable) => {
+    const meta = getTableMeta(table);
+    if (meta.tableOrders.length > 0) {
+      setError(`Cannot remove Table ${table.table_number} while it has active orders.`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("restaurant_tables")
+        .update({ is_active: false })
+        .eq("id", table.id);
+      if (err) throw err;
+      setAddOpen(false);
+      setEditingTable(null);
+      if (selectedTableId === table.id) setSelectedTableId(null);
+      setNotice(`Removed Table ${table.table_number}.`);
+      await loadData();
+    } catch (e) {
+      setError(getDbErrorMessage(e, "Could not remove table."));
     } finally {
       setBusy(false);
     }
@@ -674,6 +841,16 @@ export default function TablesPage() {
               Mark as free
             </button>
           )}
+
+          {role === "admin" && (
+            <button
+              type="button"
+              onClick={() => openEditTableModal(selectedTable)}
+              className="flex min-h-[40px] w-full items-center justify-center rounded-xl border border-black/[0.1] bg-white px-4 text-[13px] font-medium text-foreground transition-colors hover:bg-subtle"
+            >
+              Edit / rename table
+            </button>
+          )}
         </div>
       </div>
     );
@@ -694,21 +871,16 @@ export default function TablesPage() {
             <RefreshCw className="h-4 w-4 text-ink-secondary" strokeWidth={1.6} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setAddOpen(true)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-foreground hover:bg-subtle"
-          >
-            <Plus className="h-4 w-4 text-ink-secondary" strokeWidth={1.7} />
-            Add Table
-          </button>
-          <Link
-            href="/orders/new?type=dine_in"
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-brand px-4 text-[13px] font-semibold text-white hover:bg-brand-hover"
-          >
-            <Plus className="h-4 w-4" strokeWidth={1.75} />
-            New order
-          </Link>
+          {role === "admin" && (
+            <button
+              type="button"
+              onClick={openAddTableModal}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium text-foreground hover:bg-subtle"
+            >
+              <Plus className="h-4 w-4 text-ink-secondary" strokeWidth={1.7} />
+              Add Table
+            </button>
+          )}
         </div>
       }
     >
@@ -909,62 +1081,261 @@ export default function TablesPage() {
         </div>
       </DialogFrame>
 
-      {/* Add Table Modal */}
-      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add table" maxWidth="max-w-md">
-      <form onSubmit={handleAddTable} className="space-y-3 text-[13px]">
-        <div>
-          <label htmlFor="table-number" className="mb-1 block font-medium text-ink-secondary">Table number</label>
-          <input
-            id="table-number"
-            required
-            value={tableNumber}
-            onChange={(e) => setTableNumber(e.target.value)}
-            placeholder="e.g. T7 or VIP2"
-            className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-          />
-        </div>
-        <div>
-          <label htmlFor="table-area" className="mb-1 block font-medium text-ink-secondary">Area</label>
-          <select
-            id="table-area"
-            value={section}
-            onChange={(e) => setSection(e.target.value)}
-            className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-          >
-            <option>Main Hall</option>
-            <option>Family Hall</option>
-            <option>Outdoor Patio</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="table-seats" className="mb-1 block font-medium text-ink-secondary">Seats</label>
-          <input
-            id="table-seats"
-            type="number"
-            min="1"
-            max="30"
-            value={capacity}
-            onChange={(e) => setCapacity(Number(e.target.value))}
-            className="h-11 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
-          />
-        </div>
-        <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={() => setAddOpen(false)}
-            className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={busy}
-            className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
-          >
-            Create table
-          </button>
-        </div>
-      </form>
+      {/* Add / Edit Table Modal */}
+      <Modal
+        open={addOpen}
+        onClose={() => {
+          setAddOpen(false);
+          setEditingTable(null);
+        }}
+        title={editingTable ? `Edit Table ${editingTable.table_number}` : "Add tables"}
+        subtitle={
+          editingTable
+            ? "Update custom name, hall, or seat capacity."
+            : "Add a single custom table or generate multiple tables in any hall."
+        }
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveTable} className="space-y-3.5 text-[13px]">
+          {!editingTable && (
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-background p-1">
+              <button
+                type="button"
+                onClick={() => setAddMode("single")}
+                className={`h-9 rounded-lg text-[12px] font-medium transition-colors ${
+                  addMode === "single"
+                    ? "bg-white text-foreground shadow-xs"
+                    : "text-ink-muted hover:text-foreground"
+                }`}
+              >
+                Single table
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddMode("bulk")}
+                className={`h-9 rounded-lg text-[12px] font-medium transition-colors ${
+                  addMode === "bulk"
+                    ? "bg-white text-foreground shadow-xs"
+                    : "text-ink-muted hover:text-foreground"
+                }`}
+              >
+                Add multiple
+              </button>
+            </div>
+          )}
+
+          {/* 1. Hall chips (tap to pick or create a new hall) */}
+          <div>
+            <div className="mb-1.5 font-medium text-ink-secondary">Hall</div>
+            <div className="flex flex-wrap gap-1.5">
+              {availableHalls.map((h) => {
+                const active = section === h;
+                return (
+                  <button
+                    key={h}
+                    type="button"
+                    onClick={() => {
+                      setSection(h);
+                      if (!editingTable) suggestBulkForHall(h);
+                    }}
+                    className={`rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                      active
+                        ? "border-brand bg-brand-soft text-brand-hover"
+                        : "border-black/[0.1] bg-white text-ink-secondary hover:bg-subtle"
+                    }`}
+                  >
+                    {h}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setSection("__custom__")}
+                className={`rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors ${
+                  section === "__custom__"
+                    ? "border-brand bg-brand-soft text-brand-hover"
+                    : "border-dashed border-black/[0.18] bg-white text-ink-secondary hover:bg-subtle"
+                }`}
+              >
+                + New hall
+              </button>
+            </div>
+            {section === "__custom__" && (
+              <input
+                id="custom-hall"
+                required
+                autoFocus
+                value={customSection}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setCustomSection(val);
+                  if (!editingTable && val.trim()) {
+                    suggestBulkForHall(val);
+                  }
+                }}
+                placeholder="Hall name (e.g. Rooftop, VIP)"
+                className="mt-2 h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+              />
+            )}
+          </div>
+
+          {/* 2. Simple inputs for Single vs Add multiple */}
+          {addMode === "single" || editingTable ? (
+            <div className="grid grid-cols-[minmax(0,1fr)_96px] gap-2.5">
+              <div>
+                <label htmlFor="table-number" className="mb-1 block font-medium text-ink-secondary">
+                  Table name
+                </label>
+                <input
+                  id="table-number"
+                  required
+                  value={tableNumber}
+                  onChange={(e) => setTableNumber(e.target.value)}
+                  placeholder="e.g. T7, Window 1"
+                  className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+                />
+              </div>
+              <div>
+                <label htmlFor="table-seats" className="mb-1 block font-medium text-ink-secondary">
+                  Seats
+                </label>
+                <input
+                  id="table-seats"
+                  type="number"
+                  min="1"
+                  max="30"
+                  value={capacity}
+                  onChange={(e) => setCapacity(Number(e.target.value))}
+                  className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 tabular-nums text-foreground outline-none focus:border-brand"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label htmlFor="bulk-count" className="mb-1 block font-medium text-ink-secondary">
+                    How many tables?
+                  </label>
+                  <input
+                    id="bulk-count"
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={bulkCount}
+                    onChange={(e) => setBulkCount(Number(e.target.value))}
+                    className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 tabular-nums text-foreground outline-none focus:border-brand"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="table-seats" className="mb-1 block font-medium text-ink-secondary">
+                    Seats each
+                  </label>
+                  <input
+                    id="table-seats"
+                    type="number"
+                    min="1"
+                    max="30"
+                    value={capacity}
+                    onChange={(e) => setCapacity(Number(e.target.value))}
+                    className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 tabular-nums text-foreground outline-none focus:border-brand"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-background px-3 py-2 text-[12px] text-ink-muted">
+                <span className="truncate">
+                  Names:{" "}
+                  <strong className="text-foreground">
+                    {Array.from(
+                      { length: Math.min(Math.max(1, Number(bulkCount) || 1), 5) },
+                      (_, idx) => `${bulkPrefix.trim()}${(Number(bulkStart) || 1) + idx}`
+                    ).join(", ")}
+                    {(Number(bulkCount) || 1) > 5 ? ", …" : ""}
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowBulkNaming((p) => !p)}
+                  className="shrink-0 font-medium text-brand hover:underline"
+                >
+                  {showBulkNaming ? "Done" : "Edit names"}
+                </button>
+              </div>
+
+              {showBulkNaming && (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label htmlFor="bulk-prefix" className="mb-1 block text-[12px] font-medium text-ink-secondary">
+                      Prefix
+                    </label>
+                    <input
+                      id="bulk-prefix"
+                      value={bulkPrefix}
+                      onChange={(e) => setBulkPrefix(e.target.value)}
+                      placeholder="T"
+                      className="h-9 w-full rounded-xl border border-black/[0.1] bg-white px-3 text-foreground outline-none focus:border-brand"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="bulk-start" className="mb-1 block text-[12px] font-medium text-ink-secondary">
+                      Start from #
+                    </label>
+                    <input
+                      id="bulk-start"
+                      type="number"
+                      min="1"
+                      max="999"
+                      value={bulkStart}
+                      onChange={(e) => setBulkStart(Number(e.target.value))}
+                      className="h-9 w-full rounded-xl border border-black/[0.1] bg-white px-3 tabular-nums text-foreground outline-none focus:border-brand"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 pt-2">
+            {editingTable ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handleRemoveTable(editingTable)}
+                className="min-h-[44px] rounded-xl px-3 font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+              >
+                Remove
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddOpen(false);
+                  setEditingTable(null);
+                }}
+                className="min-h-[44px] rounded-xl border border-black/[0.1] px-4 font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-[44px] rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              >
+                {busy
+                  ? "Saving..."
+                  : editingTable
+                  ? "Save table"
+                  : addMode === "bulk"
+                  ? `Add ${Math.max(1, Math.min(30, Number(bulkCount) || 1))} tables`
+                  : "Create table"}
+              </button>
+            </div>
+          </div>
+        </form>
       </Modal>
 
       {/* Move Table Modal */}

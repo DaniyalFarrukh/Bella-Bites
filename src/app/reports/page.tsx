@@ -7,6 +7,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import { buildCsvContent, downloadCsvFile, getKarachiDateKey } from "@/lib/domain/workflows";
 import type { Ingredient, Order, Payment, RiderSettlement } from "@/types/database";
@@ -64,13 +65,17 @@ export default function ReportsPage() {
         sQuery,
       ]);
       if (oRes.error) throw oRes.error;
+      if (oiRes.error) throw oiRes.error;
+      if (pRes.error) throw pRes.error;
+      if (iRes.error) throw iRes.error;
+      if (sRes.error) throw sRes.error;
       setOrders((oRes.data || []) as Order[]);
       setOrderItems((oiRes.data || []) as Array<{ item_name_snapshot: string; quantity: number; line_subtotal: number; order_id: string }>);
       setPayments((pRes.data || []) as Payment[]);
       setIngredients((iRes.data || []) as Ingredient[]);
       setSettlements((sRes.data || []) as RiderSettlement[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load reports");
+      setError(getErrorMessage(e, "Failed to load reports"));
     } finally {
       setLoading(false);
     }
@@ -122,8 +127,13 @@ export default function ReportsPage() {
   const verifiedEP = payments.filter((p) => p.payment_method === "easypaisa" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
   const verifiedJC = payments.filter((p) => p.payment_method === "jazzcash" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
   const verifiedBank = payments.filter((p) => p.payment_method === "bank_transfer" && p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
-  const pendingTotal = payments.filter((p) => p.status === "pending_verification").reduce((s, p) => s + Number(p.amount), 0);
+  const pendingTotal = payments
+    .filter((p) => p.status === "pending_verification" && p.payment_method !== "cash")
+    .reduce((s, p) => s + Number(p.amount), 0);
   const totalVerifiedReceived = payments.filter((p) => p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
+  const netVerifiedSales = Math.max(0, totalVerifiedReceived - totalRefunds);
+  const getOrderNetPaid = (o: Order) =>
+    Math.max(0, Number(o.paid_amount || 0) - Number(o.refunded_amount || 0));
 
   const exportCurrentTab = () => {
     if (tab === "sales") {
@@ -213,8 +223,8 @@ export default function ReportsPage() {
           {tab === "sales" && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-                <SummaryBox label="Total Sales (Non-Cancelled)" value={formatPKR(grossSales)} />
-                <SummaryBox label="Verified Money Received" value={formatPKR(totalVerifiedReceived)} accent="emerald" />
+                <SummaryBox label="Verified Net Sales" value={formatPKR(netVerifiedSales)} accent="emerald" />
+                <SummaryBox label="Billed Order Value (incl. unpaid)" value={formatPKR(grossSales)} />
                 <SummaryBox label="Discounts Given" value={formatPKR(totalDiscounts)} />
                 <SummaryBox label="Refunds Issued" value={formatPKR(totalRefunds)} accent="rose" />
               </div>
@@ -229,7 +239,7 @@ export default function ReportsPage() {
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
                   <h2 className="mb-3 text-sm font-semibold text-foreground">
-                    Sales by order type
+                    Verified sales by order type
                   </h2>
                   <div className="divide-y divide-black/[0.06] text-[13px]">
                     {([
@@ -238,13 +248,14 @@ export default function ReportsPage() {
                       { key: "delivery", label: "Delivery" },
                     ] as const).map((t) => {
                       const group = validOrders.filter((o) => o.order_type === t.key);
-                      const total = group.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+                      const paidCount = group.filter((o) => getOrderNetPaid(o) > 0).length;
+                      const total = group.reduce((s, o) => s + getOrderNetPaid(o), 0);
                       return (
                         <div key={t.key} className="flex items-center justify-between py-2.5">
                           <div>
                             <span className="font-medium text-foreground">{t.label}</span>
                             <span className="ml-2 text-xs text-ink-muted">
-                              {group.length} order{group.length === 1 ? "" : "s"}
+                              {paidCount} paid of {group.length}
                             </span>
                           </div>
                           <span className="font-semibold tabular-nums text-foreground">
@@ -258,7 +269,7 @@ export default function ReportsPage() {
 
                 <div className="rounded-2xl border border-black/[0.08] bg-white p-5">
                   <h2 className="mb-3 text-sm font-semibold text-foreground">
-                    Sales by order source
+                    Verified sales by order source
                   </h2>
                   <div className="divide-y divide-black/[0.06] text-[13px]">
                     {([
@@ -268,13 +279,14 @@ export default function ReportsPage() {
                       { key: "foodpanda", label: "Foodpanda" },
                     ] as const).map((src) => {
                       const group = validOrders.filter((o) => (o.order_source || "walk_in") === src.key);
-                      const total = group.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+                      const paidCount = group.filter((o) => getOrderNetPaid(o) > 0).length;
+                      const total = group.reduce((s, o) => s + getOrderNetPaid(o), 0);
                       return (
                         <div key={src.key} className="flex items-center justify-between py-2.5">
                           <div>
                             <span className="font-medium text-foreground">{src.label}</span>
                             <span className="ml-2 text-xs text-ink-muted">
-                              {group.length} order{group.length === 1 ? "" : "s"}
+                              {paidCount} paid of {group.length}
                             </span>
                           </div>
                           <span className="font-semibold tabular-nums text-foreground">

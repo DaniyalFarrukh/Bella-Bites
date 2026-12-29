@@ -103,15 +103,16 @@ export default function DashboardPage() {
         supabase
           .from("orders")
           .select(
-            "id, order_number, order_type, status, kitchen_status, delivery_status, payment_status, total_amount, balance_due, created_at"
+            "id, order_number, order_type, status, kitchen_status, delivery_status, payment_status, total_amount, paid_amount, refunded_amount, balance_due, created_at"
           )
           .gte("created_at", eightDaysAgoIso)
           .order("created_at", { ascending: false })
           .limit(1000),
         supabase
           .from("payments")
-          .select("id, status, amount, payment_method, paid_at")
+          .select("id, status, amount, payment_method, paid_at, orders(order_type)")
           .eq("status", "pending_verification")
+          .neq("payment_method", "cash")
           .order("paid_at", { ascending: false })
           .limit(500),
         supabase
@@ -131,7 +132,7 @@ export default function DashboardPage() {
         setPaymentsFailed(true);
       } else {
         setPaymentsFailed(false);
-        setPayments((paymentsRes.data || []) as Payment[]);
+        setPayments((paymentsRes.data || []) as unknown as Payment[]);
       }
 
       if (ingredientsRes.error) {
@@ -172,15 +173,27 @@ export default function DashboardPage() {
   const periodOrders = orders.filter(
     (o) => matchesPeriod(o.created_at) && o.status !== "cancelled"
   );
-  const periodSales = periodOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
+  // Sales ONLY counts verified money actually received (paid_amount - refunded_amount), never unpaid orders
+  const getReceivedSaleAmount = (o: Order) =>
+    Math.max(0, Number(o.paid_amount || 0) - Number(o.refunded_amount || 0));
 
-  // Money to collect: balance_due across non-cancelled orders in selected period
+  const periodPaidOrders = periodOrders.filter((o) => getReceivedSaleAmount(o) > 0);
+  const periodUnpaidOrders = periodOrders.filter((o) => Number(o.balance_due || 0) >= 1);
+  const periodSales = periodOrders.reduce((s, o) => s + getReceivedSaleAmount(o), 0);
+
+  // Money to collect: balance_due across non-cancelled orders in selected period (ignoring sub-rupee dust)
   const moneyToCollect = periodOrders.reduce(
-    (s, o) => s + Math.max(0, Number(o.balance_due || 0)),
+    (s, o) => {
+      const due = Number(o.balance_due || 0);
+      return s + (due >= 1 ? due : 0);
+    },
     0
   );
   const pendingPaymentsCount = payments.filter(
-    (p) => p.status === "pending_verification"
+    (p) =>
+      p.status === "pending_verification" &&
+      p.payment_method !== "cash" &&
+      p.orders?.order_type === "delivery"
   ).length;
 
   // Late orders: active non-completed, non-cancelled, non-delivered orders waiting >= 35 min
@@ -197,11 +210,11 @@ export default function DashboardPage() {
     (i) => Number(i.current_quantity) <= Number(i.minimum_stock_level)
   ).length;
 
-  // Bar chart data: Sales, last 7 days (Asia/Karachi)
+  // Bar chart data: Verified received sales, last 7 days (Asia/Karachi)
   const chartData = last7Days.map(({ key, label }) => {
     const sales = orders
       .filter((o) => toKarachiDateKey(o.created_at) === key && o.status !== "cancelled")
-      .reduce((s, o) => s + Number(o.total_amount || 0), 0);
+      .reduce((s, o) => s + getReceivedSaleAmount(o), 0);
     return { key, label, sales: Math.round(sales), isToday: key === todayKey };
   });
 
@@ -259,13 +272,15 @@ export default function DashboardPage() {
             subtext={
               loading || ordersFailed
                 ? "Check orders"
-                : `${periodOrders.length} order${periodOrders.length === 1 ? "" : "s"}`
+                : `${periodPaidOrders.length} paid order${
+                    periodPaidOrders.length === 1 ? "" : "s"
+                  }${periodUnpaidOrders.length > 0 ? ` · ${periodUnpaidOrders.length} unpaid` : ""}`
             }
             tone={ordersFailed ? "neutral" : "green"}
           />
 
           <KpiTile
-            href="/payments"
+            href={pendingPaymentsCount > 0 ? "/payments" : "/orders"}
             label="Money to collect"
             value={
               loading

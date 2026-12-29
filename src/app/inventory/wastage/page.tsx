@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { ErrorBanner, LoadingState, Modal, TableScroll } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import type { Ingredient, MenuItem, WastageReason } from "@/types/database";
 
@@ -55,11 +56,14 @@ export default function WastagePage() {
         supabase.from("ingredients").select("*").eq("is_active", true).order("name"),
         supabase.from("menu_items").select("*").eq("is_active", true).order("name"),
       ]);
+      if (wRes.error) throw wRes.error;
+      if (iRes.error) throw iRes.error;
+      if (mRes.error) throw mRes.error;
       setRecords((wRes.data || []) as WastageRow[]);
       setIngredients((iRes.data || []) as Ingredient[]);
       setMenuItems((mRes.data || []) as MenuItem[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load wastage records");
+      setError(getErrorMessage(e, "Failed to load wastage records"));
     } finally {
       setLoading(false);
     }
@@ -110,7 +114,7 @@ export default function WastagePage() {
       loadData();
     } catch (e) {
       setConfirmOpen(false);
-      setError(e instanceof Error ? e.message : "Failed to record wastage");
+      setError(getErrorMessage(e, "Failed to record wastage"));
     } finally {
       setSubmitting(false);
     }

@@ -26,6 +26,7 @@ import { EmptyState, ErrorBanner, LoadingState, Modal } from "@/components/ui/Da
 import { ItemThumbnail, resolveItemPhoto } from "@/components/ui/ItemThumbnail";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
 import type { Addon, Deal, MenuCategory, MenuItem, MenuVariant } from "@/types/database";
@@ -175,7 +176,7 @@ export default function MenuPage() {
       setRecipeCountsByItem(rcMap);
       if (cRes.data?.[0] && !categoryId) setCategoryId(cRes.data[0].id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load menu");
+      setError(getErrorMessage(e, "Failed to load menu"));
     } finally {
       setLoading(false);
     }
@@ -196,7 +197,7 @@ export default function MenuPage() {
       if (err) throw err;
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update menu item");
+      setError(getErrorMessage(e, "Failed to update menu item"));
     }
   };
 
@@ -238,7 +239,7 @@ export default function MenuPage() {
       setNotice(`${hadPhoto ? "Updated" : "Uploaded"} photo for ${item.name}.`);
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not upload image.");
+      setError(getErrorMessage(e, "Could not upload image."));
     } finally {
       setUploadingItemId(null);
     }
@@ -264,7 +265,7 @@ export default function MenuPage() {
       setNotice(`Removed photo for ${item.name}.`);
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove image.");
+      setError(getErrorMessage(e, "Could not remove image."));
     } finally {
       setUploadingItemId(null);
     }
@@ -315,7 +316,7 @@ export default function MenuPage() {
       setNotice(`Deal "${dealName.trim()}" created.`);
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create deal.");
+      setError(getErrorMessage(e, "Could not create deal."));
     } finally {
       setSubmitting(false);
     }
@@ -332,7 +333,7 @@ export default function MenuPage() {
       if (err) throw err;
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update deal.");
+      setError(getErrorMessage(e, "Failed to update deal."));
     }
   };
 
@@ -355,7 +356,7 @@ export default function MenuPage() {
       setDesc("");
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add menu item");
+      setError(getErrorMessage(e, "Failed to add menu item"));
     } finally {
       setSubmitting(false);
     }
@@ -466,7 +467,7 @@ export default function MenuPage() {
       setEditingAddon(null);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not save add-on.");
+      setError(getErrorMessage(e, "Could not save add-on."));
     } finally {
       setSubmitting(false);
     }
@@ -486,7 +487,7 @@ export default function MenuPage() {
       );
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not update add-on.");
+      setError(getErrorMessage(e, "Could not update add-on."));
     }
   };
 
@@ -502,7 +503,7 @@ export default function MenuPage() {
       setNotice(`Removed "${addon.name}" from add-ons.`);
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not remove add-on.");
+      setError(getErrorMessage(e, "Could not remove add-on."));
     }
   };
 

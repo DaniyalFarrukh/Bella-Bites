@@ -10,6 +10,7 @@ import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableState
 import { DialogFrame } from "@/components/ui/DialogFrame";
 import { ItemThumbnail } from "@/components/ui/ItemThumbnail";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { calculateOrderTotals, formatPKR } from "@/lib/domain/calculations";
 import {
@@ -31,6 +32,7 @@ import type {
   PaymentMethod,
   RestaurantSettings,
   RestaurantTable,
+  StaffRole,
 } from "@/types/database";
 
 interface CartLine {
@@ -60,6 +62,13 @@ function CreateOrderContent() {
     tableLabel: string | null;
   } | null>(null);
   const [usingOfflineCache, setUsingOfflineCache] = useState(false);
+  const [role, setRole] = useState<StaffRole | null>(null);
+  const [hasOpenShift, setHasOpenShift] = useState<boolean | null>(null);
+  const [duplicateWarning, setDuplicateWarning] = useState<{
+    orderNumber: string;
+    totalAmount: number;
+    minutesAgo: number;
+  } | null>(null);
 
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
@@ -76,9 +85,17 @@ function CreateOrderContent() {
   const [expandedAddonsKey, setExpandedAddonsKey] = useState<string | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
-  const [orderType, setOrderType] = useState<OrderType>(presetType);
+  const [orderType, setOrderType] = useState<OrderType>(presetTableId ? "dine_in" : presetType);
   const [orderSource, setOrderSource] = useState<OrderSource>("walk_in");
   const [tableId, setTableId] = useState<string>(presetTableId);
+  const isLockedToTable = Boolean(presetTableId) && orderType === "dine_in";
+
+  useEffect(() => {
+    if (presetTableId) {
+      setOrderType("dine_in");
+      setTableId(presetTableId);
+    }
+  }, [presetTableId]);
   const [customerName, setCustomerName] = useState(presetName);
   const [customerPhone, setCustomerPhone] = useState(presetPhone);
   const [deliveryAddress, setDeliveryAddress] = useState("");
@@ -96,7 +113,10 @@ function CreateOrderContent() {
     }
     try {
       const supabase = createClient();
-      const [catRes, itemRes, dealRes, addonRes, tableRes, settingsRes] = await Promise.all([
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const [catRes, itemRes, dealRes, addonRes, tableRes, settingsRes, shiftRes, profRes] = await Promise.all([
         supabase.from("menu_categories").select("*").eq("is_active", true).order("sort_order"),
         supabase
           .from("menu_items")
@@ -113,7 +133,19 @@ function CreateOrderContent() {
         supabase.from("addons").select("*").eq("is_active", true).eq("is_available", true).order("name"),
         supabase.from("restaurant_tables").select("*").eq("is_active", true).order("table_number"),
         supabase.from("restaurant_settings").select("*").eq("id", 1).maybeSingle(),
+        supabase.from("staff_shifts").select("id").eq("status", "open").limit(1).maybeSingle(),
+        user
+          ? supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
+          : Promise.resolve({ data: null, error: null }),
       ]);
+
+      if (profRes.data?.role) {
+        setRole(profRes.data.role as StaffRole);
+      }
+
+      if (!shiftRes.error) {
+        setHasOpenShift(Boolean(shiftRes.data?.id));
+      }
 
       if (catRes.error) throw catRes.error;
       if (itemRes.error) throw itemRes.error;
@@ -184,7 +216,7 @@ function CreateOrderContent() {
     };
   }, [expandedAddonsKey]);
 
-  const taxRate = Number(settings?.tax_rate_percent ?? 16);
+  const taxRate = paymentMethod === "card" ? 8 : Number(settings?.tax_rate_percent ?? 16);
   const deliveryFee =
     orderType === "delivery" && cart.length > 0
       ? Number(settings?.default_delivery_fee ?? 150)
@@ -216,7 +248,9 @@ function CreateOrderContent() {
     paymentMethod === "bank_transfer";
 
   const disabledReason =
-    cart.length === 0
+    hasOpenShift === false && !usingOfflineCache
+      ? "Open a shift first"
+      : cart.length === 0
       ? "Add an item"
       : orderType === "dine_in" && !tableId
       ? "Select a table"
@@ -345,10 +379,13 @@ function CreateOrderContent() {
     );
   };
 
-  const handleSubmitOrder = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitOrderConfirmed = async (skipDuplicateCheck = false) => {
     if (!isConfigured) {
       setError("Connect Supabase first to save orders.");
+      return;
+    }
+    if (hasOpenShift === false && !usingOfflineCache) {
+      setError("No shift is open. Please open a shift before placing orders.");
       return;
     }
     if (cart.length === 0) {
@@ -367,6 +404,75 @@ function CreateOrderContent() {
         "Customer name, phone number, and delivery address are required for delivery orders."
       );
       return;
+    }
+
+    // Check for recent duplicate order (last 30 minutes, exact same type + target + items)
+    if (
+      !skipDuplicateCheck &&
+      typeof navigator !== "undefined" &&
+      navigator.onLine &&
+      !usingOfflineCache
+    ) {
+      try {
+        const supabase = createClient();
+        const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+        const { data: recentOrders } = await supabase
+          .from("orders")
+          .select(
+            "id, order_number, order_type, table_id, customer_phone, total_amount, created_at, order_items(menu_item_id, variant_id, quantity)"
+          )
+          .eq("order_type", orderType)
+          .neq("status", "cancelled")
+          .gte("created_at", thirtyMinsAgo)
+          .order("created_at", { ascending: false })
+          .limit(15);
+
+        const buildSig = (
+          items: Array<{ menu_item_id: string; variant_id?: string | null; quantity: number }>
+        ) =>
+          items
+            .map((i) => `${i.menu_item_id}:${i.variant_id || ""}:${i.quantity}`)
+            .sort()
+            .join("|");
+
+        const currentSig = buildSig(
+          cart.map((line) => ({
+            menu_item_id: line.menuItem.id,
+            variant_id: line.variant?.id || null,
+            quantity: line.quantity,
+          }))
+        );
+
+        const normalizedPhone = customerPhone.replace(/\D/g, "");
+        const match = (recentOrders || []).find((ord) => {
+          if (orderType === "dine_in" && ord.table_id !== tableId) return false;
+          if (orderType === "delivery") {
+            const ordPhone = String(ord.customer_phone || "").replace(/\D/g, "");
+            if (normalizedPhone && ordPhone && normalizedPhone !== ordPhone) return false;
+          }
+          const ordItems = (ord.order_items || []) as Array<{
+            menu_item_id: string;
+            variant_id?: string | null;
+            quantity: number;
+          }>;
+          return buildSig(ordItems) === currentSig;
+        });
+
+        if (match) {
+          const minsAgo = Math.max(
+            0,
+            Math.round((Date.now() - new Date(match.created_at).getTime()) / 60000)
+          );
+          setDuplicateWarning({
+            orderNumber: match.order_number,
+            totalAmount: Number(match.total_amount || 0),
+            minutesAgo: minsAgo,
+          });
+          return;
+        }
+      } catch {
+        // Non-blocking duplicate check: continue placing order if lookup fails
+      }
     }
 
     setSubmitting(true);
@@ -506,10 +612,15 @@ function CreateOrderContent() {
         saveLocallyAndReset();
         return;
       }
-      setError(e instanceof Error ? e.message : "Could not place order. Please try again.");
+      setError(getErrorMessage(e, "Could not place order. Please try again."));
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitOrderConfirmed(false);
   };
 
   const visibleItems = menuItems.filter((i) => {
@@ -614,21 +725,41 @@ function CreateOrderContent() {
         </select>
 
         {/* Required fields for selected order type */}
-        {orderType === "dine_in" && (
-          <select
-            value={tableId}
-            onChange={(e) => setTableId(e.target.value)}
-            aria-label="Select table"
-            className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-[13px] outline-none focus:border-brand"
-          >
-            <option value="">Select table...</option>
-            {tables.map((t) => (
-              <option key={t.id} value={t.id}>
-                Table {t.table_number} · {t.section} ({t.status})
-              </option>
-            ))}
-          </select>
-        )}
+        {orderType === "dine_in" &&
+          (isLockedToTable ? (
+            (() => {
+              const lockedTable = tables.find((t) => t.id === tableId);
+              return (
+                <div className="flex h-9 w-full items-center justify-between rounded-lg border border-brand/30 bg-brand-soft px-3 text-[13px] font-medium text-brand-hover">
+                  <span className="truncate">
+                    {lockedTable
+                      ? `Table ${lockedTable.table_number} · ${lockedTable.section}`
+                      : "Selected table"}
+                  </span>
+                  <Link
+                    href="/tables"
+                    className="ml-2 shrink-0 text-[11px] font-medium text-brand underline underline-offset-2 hover:text-brand-hover"
+                  >
+                    Tables
+                  </Link>
+                </div>
+              );
+            })()
+          ) : (
+            <select
+              value={tableId}
+              onChange={(e) => setTableId(e.target.value)}
+              aria-label="Select table"
+              className="h-9 w-full rounded-lg border border-black/[0.1] bg-white px-2.5 text-[13px] outline-none focus:border-brand"
+            >
+              <option value="">Select table...</option>
+              {tables.map((t) => (
+                <option key={t.id} value={t.id}>
+                  Table {t.table_number} · {t.section} ({t.status})
+                </option>
+              ))}
+            </select>
+          ))}
 
         {orderType === "delivery" && (
           <div className="space-y-2">
@@ -812,12 +943,14 @@ function CreateOrderContent() {
                         ) : (
                           <span />
                         )}
-                        <Link
-                          href="/menu?tab=addons"
-                          className="text-[11px] font-medium text-brand hover:underline"
-                        >
-                          Edit prices →
-                        </Link>
+                        {role === "admin" && (
+                          <Link
+                            href="/menu?tab=addons"
+                            className="text-[11px] font-medium text-brand hover:underline"
+                          >
+                            Edit prices →
+                          </Link>
+                        )}
                       </div>
                     </div>
                   )}
@@ -974,6 +1107,19 @@ function CreateOrderContent() {
   return (
     <AppShell title="New order" defaultSidebarCollapsed hideNewOrderButton>
       {!isConfigured && <SetupBanner />}
+      {hasOpenShift === false && !usingOfflineCache && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] font-medium text-amber-950">
+          <span>
+            No shift is open. Open a shift before placing orders so cash and sales are tracked properly.
+          </span>
+          <Link
+            href="/shifts"
+            className="inline-flex h-8 shrink-0 items-center rounded-lg bg-amber-600 px-3 text-[12px] font-semibold text-white hover:bg-amber-700"
+          >
+            Open shift →
+          </Link>
+        </div>
+      )}
       {usingOfflineCache && (
         <div className="mb-3 rounded-lg bg-amber-50 px-4 py-2.5 text-[13px] font-medium text-amber-900">
           You are offline — showing saved menu. New orders will be saved on this device and synced when internet returns.
@@ -1268,6 +1414,49 @@ function CreateOrderContent() {
           </DialogFrame>
         </form>
       )}
+
+      {/* Duplicate Order Confirmation Modal */}
+      <Modal
+        open={Boolean(duplicateWarning)}
+        title="Duplicate order detected"
+        subtitle="The exact same items were just ordered a moment ago."
+        onClose={() => setDuplicateWarning(null)}
+        maxWidth="max-w-md"
+      >
+        {duplicateWarning && (
+          <div className="space-y-4 text-[13px]">
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-amber-950">
+              You already placed{" "}
+              <strong>#{duplicateWarning.orderNumber}</strong> (
+              <strong>{formatPKR(duplicateWarning.totalAmount)}</strong>){" "}
+              {duplicateWarning.minutesAgo === 0
+                ? "just now"
+                : `${duplicateWarning.minutesAgo} min ago`}
+              . Are you sure you want to make this same order again?
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDuplicateWarning(null)}
+                className="h-10 rounded-xl border border-black/[0.1] px-4 font-medium hover:bg-subtle"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={async () => {
+                  setDuplicateWarning(null);
+                  await submitOrderConfirmed(true);
+                }}
+                className="h-10 rounded-xl bg-brand px-4 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+              >
+                Yes, place order
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Size / Variant Popup */}
       <Modal

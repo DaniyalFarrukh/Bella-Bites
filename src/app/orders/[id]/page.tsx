@@ -3,11 +3,12 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, ChefHat, CreditCard, Plus, Printer, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeft, CreditCard, Plus, Printer, RotateCcw, XCircle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import { canTransitionOrderStatus } from "@/lib/domain/workflows";
 import type {
@@ -33,6 +34,7 @@ function OrderDetailsContent() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [addons, setAddons] = useState<Addon[]>([]);
   const [role, setRole] = useState<StaffRole | null>(null);
+  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(16);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +61,6 @@ function OrderDetailsContent() {
   const [refundReason, setRefundReason] = useState("");
 
   const canManageOrder = role === "admin" || role === "cashier";
-  const canPrep = canManageOrder || role === "kitchen";
   const canRefund = role === "admin";
 
   const loadOrder = useCallback(async () => {
@@ -75,7 +76,7 @@ function OrderDetailsContent() {
           .maybeSingle();
         if (prof?.role) setRole(prof.role as StaffRole);
       }
-      const [orderRes, itemsRes, paymentsRes, menuRes, addonRes] = await Promise.all([
+      const [orderRes, itemsRes, paymentsRes, menuRes, addonRes, settingsRes] = await Promise.all([
         supabase
           .from("orders")
           .select("*, restaurant_tables(table_number, section), riders(full_name, phone)")
@@ -94,8 +95,12 @@ function OrderDetailsContent() {
           .eq("is_active", true)
           .order("name"),
         supabase.from("addons").select("*").eq("is_active", true).eq("is_available", true).order("name"),
+        supabase.from("restaurant_settings").select("tax_rate_percent").eq("id", 1).maybeSingle(),
       ]);
       if (orderRes.error) throw orderRes.error;
+      if (settingsRes.data?.tax_rate_percent != null) {
+        setDefaultTaxRate(Number(settingsRes.data.tax_rate_percent));
+      }
       setOrder(orderRes.data as Order);
       setItems((itemsRes.data || []) as OrderItem[]);
       setPayments((paymentsRes.data || []) as Payment[]);
@@ -114,7 +119,7 @@ function OrderDetailsContent() {
         setPayOpen(true);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load order details");
+      setError(getErrorMessage(e, "Failed to load order details"));
     } finally {
       setLoading(false);
     }
@@ -151,7 +156,7 @@ function OrderDetailsContent() {
       setNotice(`Order status updated to ${next.toUpperCase()}.`);
       await loadOrder();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update status");
+      setError(getErrorMessage(e, "Failed to update status"));
     } finally {
       setBusy(false);
     }
@@ -179,30 +184,50 @@ function OrderDetailsContent() {
       );
       await loadOrder();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to cancel order");
+      setError(getErrorMessage(e, "Failed to cancel order"));
     } finally {
       setBusy(false);
     }
   };
 
-  const handlePrepareInventory = async () => {
-    if (!order) return;
+  const computeExpectedTotalForMethod = (ord: Order, method: PaymentMethod) => {
+    const subtotal = Number(ord.subtotal || 0);
+    const discount = Number(ord.discount_amount || 0);
+    const deliveryFee = Number(ord.delivery_fee || 0);
+    const taxable = Math.max(0, subtotal - discount);
+    const taxRate = method === "card" ? 8 : defaultTaxRate;
+    const tax = Math.round(taxable * (taxRate / 100));
+    const total = Math.round(taxable + tax + deliveryFee);
+    const netPaid = Math.max(0, Number(ord.paid_amount || 0) - Number(ord.refunded_amount || 0));
+    const due = Math.round(Math.max(0, total - netPaid));
+    return { taxRate, tax, total, due };
+  };
+
+  const handleSwitchMethodOnly = async (nextMethod: PaymentMethod) => {
+    if (!order || nextMethod === order.preferred_payment_method) return;
     setBusy(true);
     try {
       setError(null);
       const supabase = createClient();
-      const { data, error: err } = await supabase.rpc("record_kitchen_preparation", {
-        p_order_id: order.id,
-        p_order_item_ids: null,
-        p_notes: "Started from Order Details",
-      });
-      if (err) throw err;
+      const { data: updated, error: switchErr } = await supabase.rpc(
+        "change_order_payment_method_atomic",
+        {
+          p_order_id: order.id,
+          p_payment_method: nextMethod,
+        }
+      );
+      if (switchErr) throw switchErr;
+      if (updated) {
+        setPayAmount(String(updated.balance_due ?? 0));
+      }
       setNotice(
-        `Prepared ${data?.items_processed ?? 0} item(s). Created ${data?.stock_movements_created ?? 0} stock ledger deduction(s).`
+        `Payment method changed to ${nextMethod.replace("_", " ").toUpperCase()} (${
+          nextMethod === "card" ? "8%" : `${defaultTaxRate}%`
+        } GST).`
       );
       await loadOrder();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Stock deduction failed");
+      setError(getErrorMessage(e, "Could not change payment method"));
     } finally {
       setBusy(false);
     }
@@ -215,6 +240,19 @@ function OrderDetailsContent() {
     try {
       setError(null);
       const supabase = createClient();
+
+      // If payment method changed (e.g. Card failed -> Cash), update order method & GST server-side first
+      if (payMethod !== order.preferred_payment_method) {
+        const { error: switchErr } = await supabase.rpc(
+          "change_order_payment_method_atomic",
+          {
+            p_order_id: order.id,
+            p_payment_method: payMethod,
+          }
+        );
+        if (switchErr) throw switchErr;
+      }
+
       const amt = Number(payAmount);
       if (!amt || amt <= 0) throw new Error("Amount must be greater than 0");
 
@@ -232,12 +270,12 @@ function OrderDetailsContent() {
       setPayNotes("");
       setNotice(
         data?.status === "verified"
-          ? `Cash payment of ${formatPKR(amt)} recorded & verified.`
-          : `${payMethod.toUpperCase()} payment of ${formatPKR(amt)} added to manual verification queue.`
+          ? `${payMethod.replace("_", " ").toUpperCase()} payment of ${formatPKR(amt)} recorded & verified.`
+          : `${payMethod.replace("_", " ").toUpperCase()} payment of ${formatPKR(amt)} added to manual verification queue.`
       );
       await loadOrder();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment failed");
+      setError(getErrorMessage(e, "Payment failed"));
     } finally {
       setBusy(false);
     }
@@ -268,7 +306,7 @@ function OrderDetailsContent() {
       setNotice(`Refund of ${formatPKR(amt)} recorded.`);
       await loadOrder();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Refund failed");
+      setError(getErrorMessage(e, "Refund failed"));
     } finally {
       setBusy(false);
     }
@@ -300,7 +338,7 @@ function OrderDetailsContent() {
       setNotice(`Added ${addQty}x ${menuItem.name} as a new kitchen batch.`);
       await loadOrder();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add item");
+      setError(getErrorMessage(e, "Failed to add item"));
     } finally {
       setBusy(false);
     }
@@ -400,26 +438,6 @@ function OrderDetailsContent() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {canPrep && items.some((i) => !i.inventory_deducted) && order.status !== "cancelled" && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={handlePrepareInventory}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover disabled:opacity-50"
-                >
-                  <ChefHat className="h-4 w-4" /> Start cooking
-                </button>
-              )}
-              {canPrep && order.status === "preparing" && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => updateOrderStatus("ready")}
-                  className="inline-flex h-9 items-center rounded-lg bg-brand px-3.5 text-[13px] font-medium text-white hover:bg-brand-hover disabled:opacity-50"
-                >
-                  Mark ready
-                </button>
-              )}
               {canManageOrder && order.status === "ready" && (
                 balanceDue > 0 ? (
                   <button
@@ -639,14 +657,30 @@ function OrderDetailsContent() {
               )}
             </div>
 
+            {order.preferred_payment_method && (
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-background px-3 py-2 text-[12px]">
+                <span className="text-ink-secondary">Payment method</span>
+                <span className="font-semibold capitalize text-foreground">
+                  {order.preferred_payment_method.replace("_", " ")} ({order.tax_rate_percent}% GST)
+                </span>
+              </div>
+            )}
+
             {canManageOrder && order.status !== "cancelled" && balanceDue > 0 && (
-              <button
-                type="button"
-                onClick={() => setPayOpen(true)}
-                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-brand text-[13px] font-semibold text-white hover:bg-brand-hover"
-              >
-                <CreditCard className="h-4 w-4" /> Take payment
-              </button>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const m = order.preferred_payment_method || "cash";
+                    setPayMethod(m);
+                    setPayAmount(String(balanceDue));
+                    setPayOpen(true);
+                  }}
+                  className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-brand text-[13px] font-semibold text-white hover:bg-brand-hover"
+                >
+                  <CreditCard className="h-4 w-4" /> Take payment
+                </button>
+              </div>
             )}
           </section>
 
@@ -696,11 +730,11 @@ function OrderDetailsContent() {
         </div>
       </div>
 
-      {/* Record Payment Modal */}
+      {/* Record / Change Payment Modal */}
       <Modal
         open={payOpen}
         title="Take payment"
-        subtitle="Switch the method if the customer changed from cash to card or online. Cash is marked paid immediately."
+        subtitle="Use the order's selected method, or switch below if a card fails or the customer changes payment method."
         onClose={() => setPayOpen(false)}
       >
         <form onSubmit={handleRecordPayment} className="space-y-3 text-xs">
@@ -709,8 +743,8 @@ function OrderDetailsContent() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {(
                 [
-                  { id: "cash", label: "Cash" },
-                  { id: "card", label: "Card" },
+                  { id: "cash", label: `Cash (${defaultTaxRate}%)` },
+                  { id: "card", label: "Card (8%)" },
                   { id: "easypaisa", label: "Easypaisa" },
                   { id: "jazzcash", label: "JazzCash" },
                   { id: "bank_transfer", label: "Bank transfer" },
@@ -719,8 +753,14 @@ function OrderDetailsContent() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => setPayMethod(m.id)}
-                  className={`h-10 rounded-xl border text-[13px] font-semibold transition-colors ${
+                  onClick={() => {
+                    setPayMethod(m.id);
+                    if (order) {
+                      const preview = computeExpectedTotalForMethod(order, m.id);
+                      setPayAmount(String(preview.due));
+                    }
+                  }}
+                  className={`h-10 rounded-xl border text-[12px] font-semibold transition-colors ${
                     payMethod === m.id
                       ? "border-brand bg-brand text-white"
                       : "border-black/[0.1] bg-white text-foreground hover:bg-background"
@@ -730,6 +770,25 @@ function OrderDetailsContent() {
                 </button>
               ))}
             </div>
+            {order && payMethod !== order.preferred_payment_method && (() => {
+              const preview = computeExpectedTotalForMethod(order, payMethod);
+              return (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                  <span>
+                    Switching to <strong className="capitalize">{payMethod.replace("_", " ")}</strong> sets GST to{" "}
+                    <strong>{preview.taxRate}%</strong> (new total <strong>{formatPKR(preview.total)}</strong>).
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleSwitchMethodOnly(payMethod)}
+                    className="shrink-0 font-semibold text-amber-950 underline underline-offset-2 hover:opacity-80 disabled:opacity-50"
+                  >
+                    Update bill only
+                  </button>
+                </div>
+              );
+            })()}
           </div>
           <div>
             <label className="mb-1 block font-semibold">Amount (PKR)</label>

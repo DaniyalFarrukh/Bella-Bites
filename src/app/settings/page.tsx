@@ -7,6 +7,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import type { RestaurantSettings } from "@/types/database";
 
 export default function SettingsPage() {
@@ -72,7 +73,7 @@ export default function SettingsPage() {
       if (err) throw err;
       setNotice("Bella Bite settings updated.");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save settings (Admin role required)");
+      setError(getErrorMessage(e, "Failed to save settings (Admin role required)"));
     }
   };
 
@@ -109,6 +110,7 @@ export default function SettingsPage() {
             <div>
               <label className="mb-1 block font-semibold">Tax Rate (%)</label>
               <input type="number" step="0.01" min="0" max="100" value={form.tax_rate_percent ?? 16} onChange={(e) => setForm({ ...form, tax_rate_percent: Number(e.target.value) })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
+              <p className="mt-1 text-[10px] text-ink-muted">Card payments automatically use 8% GST.</p>
             </div>
             <div>
               <label className="mb-1 block font-semibold">Default Delivery Fee (PKR)</label>

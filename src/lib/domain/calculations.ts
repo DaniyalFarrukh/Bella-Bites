@@ -45,9 +45,9 @@ export function calculateOrderTotals(params: {
   const discountAmount = roundMoney(Math.max(0, Math.min(params.discountAmount ?? 0, subtotal)));
   const taxableAmount = roundMoney(Math.max(0, subtotal - discountAmount));
   const taxRate = Math.max(0, params.taxRatePercent ?? 0);
-  const taxAmount = roundMoney(taxableAmount * (taxRate / 100));
-  const deliveryFee = roundMoney(Math.max(0, params.deliveryFee ?? 0));
-  const totalAmount = roundMoney(taxableAmount + taxAmount + deliveryFee);
+  const taxAmount = Math.round(taxableAmount * (taxRate / 100));
+  const deliveryFee = Math.round(Math.max(0, params.deliveryFee ?? 0));
+  const totalAmount = Math.round(taxableAmount + taxAmount + deliveryFee);
 
   return { subtotal, discountAmount, taxableAmount, taxAmount, deliveryFee, totalAmount };
 }

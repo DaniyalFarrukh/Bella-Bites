@@ -6,9 +6,10 @@ import { ArrowDownToLine, Check, Plus, Search, Trash2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { INVENTORY_TABS, SectionTabs } from "@/components/SectionTabs";
-import { ErrorBanner, LoadingState } from "@/components/ui/DataTableStates";
+import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { ItemThumbnail } from "@/components/ui/ItemThumbnail";
 import { createClient } from "@/lib/supabase/client";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { areUnitsCompatible, convertQuantity, getCompatibleUnits } from "@/lib/domain/units";
 import { formatPKR } from "@/lib/domain/calculations";
@@ -45,6 +46,14 @@ function StockReceivingContent() {
 
   // Delivery header (entered once for all items)
   const [supplierId, setSupplierId] = useState("");
+  const [supplierModalOpen, setSupplierModalOpen] = useState(false);
+  const [savingSupplier, setSavingSupplier] = useState(false);
+  const [supName, setSupName] = useState("");
+  const [supContact, setSupContact] = useState("");
+  const [supPhone, setSupPhone] = useState("");
+  const [supEmail, setSupEmail] = useState("");
+  const [supAddress, setSupAddress] = useState("");
+  const [supNotes, setSupNotes] = useState("");
   const [referenceNo, setReferenceNo] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
   const [notes, setNotes] = useState("");
@@ -173,53 +182,27 @@ function StockReceivingContent() {
     setNotice(null);
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const poNumber = `PO-${Date.now().toString().slice(-6)}`;
-      const totalAmount = Math.round(
-        validLines.reduce((s, l) => s + Number(l.qty) * Math.max(0, Number(l.unitCost || 0)), 0) *
-          100
-      ) / 100;
+      const itemsPayload = validLines.map((l) => ({
+        ingredient_id: l.ingredient.id,
+        quantity: Number(l.qty),
+        unit_code: l.unitCode,
+        unit_cost: Math.max(0, Number(l.unitCost || 0)),
+      }));
 
-      const { data: purchase, error: pErr } = await supabase
-        .from("purchases")
-        .insert({
-          purchase_number: poNumber,
-          supplier_id: supplierId || null,
-          reference_no: referenceNo.trim() || null,
-          status: "draft",
-          purchase_date: purchaseDate || getKarachiDateKey(),
-          total_amount: totalAmount,
-          notes: notes.trim() || null,
-          created_by: user?.id || null,
-        })
-        .select("id")
-        .single();
-      if (pErr) throw pErr;
-
-      const itemRows = validLines.map((l) => {
-        const qtyNum = Number(l.qty);
-        const costNum = Math.max(0, Number(l.unitCost || 0));
-        return {
-          purchase_id: purchase.id,
-          ingredient_id: l.ingredient.id,
-          ordered_quantity: qtyNum,
-          received_quantity: 0,
-          unit_code: l.unitCode,
-          unit_cost: costNum,
-          total_cost: Math.round(qtyNum * costNum * 100) / 100,
-        };
-      });
-
-      const { error: iErr } = await supabase.from("purchase_items").insert(itemRows);
-      if (iErr) throw iErr;
-
-      const { error: rpcErr } = await supabase.rpc("receive_purchase", {
-        p_purchase_id: purchase.id,
-        p_notes: notes.trim() || null,
-      });
+      const { data: res, error: rpcErr } = await supabase.rpc(
+        "create_and_receive_purchase_atomic",
+        {
+          p_supplier_id: supplierId || null,
+          p_reference_no: referenceNo.trim() || null,
+          p_purchase_date: purchaseDate || getKarachiDateKey(),
+          p_notes: notes.trim() || null,
+          p_items: itemsPayload,
+        }
+      );
       if (rpcErr) throw rpcErr;
+
+      const poNumber = res?.purchase_number || "PO";
+      const totalAmount = Number(res?.total_amount ?? grandTotal);
 
       setNotice(
         `Received ${validLines.length} item${validLines.length === 1 ? "" : "s"} (${poNumber}) — Total: ${formatPKR(totalAmount)}.`
@@ -230,9 +213,60 @@ function StockReceivingContent() {
       setSearch("");
       await loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not receive stock.");
+      setError(getErrorMessage(e, "Could not receive stock."));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleAddSupplier = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supName.trim() || !supPhone.trim()) {
+      setError("Supplier name and phone number are required.");
+      return;
+    }
+    setSavingSupplier(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const supabase = createClient();
+      const { data: created, error: err } = await supabase
+        .from("suppliers")
+        .insert({
+          name: supName.trim(),
+          contact_person: supContact.trim() || null,
+          phone: supPhone.trim(),
+          email: supEmail.trim() || null,
+          address: supAddress.trim() || null,
+          notes: supNotes.trim() || null,
+          is_active: true,
+        })
+        .select("*")
+        .single();
+      if (err) throw err;
+
+      setSuppliers((prev) =>
+        [...prev, created as Supplier].sort((a, b) => a.name.localeCompare(b.name))
+      );
+      setSupplierId(created.id);
+      setSupName("");
+      setSupContact("");
+      setSupPhone("");
+      setSupEmail("");
+      setSupAddress("");
+      setSupNotes("");
+      setSupplierModalOpen(false);
+      setNotice(`Added and selected supplier "${created.name}".`);
+    } catch (e) {
+      const msg =
+        e instanceof Error
+          ? e.message
+          : typeof e === "object" && e !== null && "message" in e
+          ? String((e as { message?: unknown }).message || "")
+          : "";
+      setError(msg || "Could not add supplier.");
+    } finally {
+      setSavingSupplier(false);
     }
   };
 
@@ -259,9 +293,18 @@ function StockReceivingContent() {
           {/* 1. Delivery details (once for the whole bill) */}
           <section className="grid grid-cols-1 gap-3 rounded-2xl border border-black/[0.08] bg-white p-4 text-[13px] sm:grid-cols-2 lg:grid-cols-4">
             <div>
-              <label className="mb-1 block text-[12px] font-medium text-ink-secondary">
-                Supplier (optional)
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block text-[12px] font-medium text-ink-secondary">
+                  Supplier (optional)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setSupplierModalOpen(true)}
+                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-brand hover:underline"
+                >
+                  <Plus className="h-3 w-3" /> New supplier
+                </button>
+              </div>
               <select
                 value={supplierId}
                 onChange={(e) => setSupplierId(e.target.value)}
@@ -513,6 +556,106 @@ function StockReceivingContent() {
           </section>
         </form>
       )}
+
+      {/* Add Custom Supplier Modal */}
+      <Modal
+        open={supplierModalOpen}
+        onClose={() => setSupplierModalOpen(false)}
+        title="Add supplier"
+        subtitle="Save supplier details once and reuse them on future stock deliveries."
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleAddSupplier} className="space-y-3 text-[13px]">
+          <div>
+            <label className="mb-1 block font-medium text-ink-secondary">
+              Supplier / business name *
+            </label>
+            <input
+              required
+              autoFocus
+              value={supName}
+              onChange={(e) => setSupName(e.target.value)}
+              placeholder="e.g. Fresh Dairy Traders"
+              className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block font-medium text-ink-secondary">
+                Phone *
+              </label>
+              <input
+                required
+                value={supPhone}
+                onChange={(e) => setSupPhone(e.target.value)}
+                placeholder="0300-1234567"
+                className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium text-ink-secondary">
+                Contact person
+              </label>
+              <input
+                value={supContact}
+                onChange={(e) => setSupContact(e.target.value)}
+                placeholder="e.g. Ahmed Khan"
+                className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-ink-secondary">
+              Email (optional)
+            </label>
+            <input
+              type="email"
+              value={supEmail}
+              onChange={(e) => setSupEmail(e.target.value)}
+              placeholder="supplier@example.com"
+              className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-ink-secondary">
+              Address (optional)
+            </label>
+            <input
+              value={supAddress}
+              onChange={(e) => setSupAddress(e.target.value)}
+              placeholder="Shop / market address"
+              className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-medium text-ink-secondary">
+              Notes (optional)
+            </label>
+            <input
+              value={supNotes}
+              onChange={(e) => setSupNotes(e.target.value)}
+              placeholder="e.g. Delivers Tue & Fri morning"
+              className="h-10 w-full rounded-xl border border-black/[0.1] bg-white px-3 outline-none focus:border-brand"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setSupplierModalOpen(false)}
+              className="h-10 rounded-xl border border-black/[0.1] px-4 font-medium"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingSupplier}
+              className="h-10 rounded-xl bg-brand px-5 font-semibold text-white hover:bg-brand-hover disabled:opacity-50"
+            >
+              {savingSupplier ? "Saving..." : "Save & select"}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </AppShell>
   );
 }

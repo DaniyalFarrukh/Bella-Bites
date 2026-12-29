@@ -7,6 +7,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { getErrorMessage } from "@/lib/supabase/errors";
 import type { Supplier } from "@/types/database";
 
 export default function SuppliersPage() {
@@ -35,7 +36,7 @@ export default function SuppliersPage() {
       if (err) throw err;
       setSuppliers((data || []) as Supplier[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load suppliers");
+      setError(getErrorMessage(e, "Failed to load suppliers"));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export default function SuppliersPage() {
       setNotes("");
       loadData();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to save supplier");
+      setError(getErrorMessage(e, "Failed to save supplier"));
     } finally {
       setSubmitting(false);
     }
