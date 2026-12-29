@@ -99,6 +99,14 @@ export default function MenuPage() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const [menuTab, setMenuTab] = useState<"items" | "deals" | "addons">("items");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab === "deals" || tab === "addons" || tab === "items") {
+      setMenuTab(tab);
+    }
+  }, []);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [soldOutOnly, setSoldOutOnly] = useState(false);

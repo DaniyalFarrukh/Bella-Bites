@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronUp, Loader2, Minus, Plus, Printer, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -163,6 +164,25 @@ function CreateOrderContent() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!expandedAddonsKey) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-addons-panel]")) {
+        setExpandedAddonsKey(null);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setExpandedAddonsKey(null);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [expandedAddonsKey]);
 
   const taxRate = Number(settings?.tax_rate_percent ?? 16);
   const deliveryFee =
@@ -643,126 +663,167 @@ function CreateOrderContent() {
       </div>
 
       {/* Middle scrollable item list */}
-      <div className="flex-1 shrink-0 px-3.5 py-2.5">
+      <div className="min-h-[120px] flex-1 overflow-y-auto border-b border-black/[0.06] px-3.5 py-1.5 lg:max-h-[40dvh]">
         {cart.length === 0 ? (
           <p className="py-10 text-center text-[13px] text-ink-muted">
             Tap a menu item to add it.
           </p>
         ) : (
           <div className="divide-y divide-black/[0.06]">
-            {cart.map((line) => (
-              <div key={line.key} className="py-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="wrap-anywhere text-[13px] font-medium text-foreground">
-                      {line.menuItem.name}
-                      {line.variant ? ` · ${line.variant.name}` : ""}
+            {cart.map((line) => {
+              const unitPrice = line.variant
+                ? Number(line.variant.price)
+                : Number(line.menuItem.base_price);
+              const addonsUnitTotal = line.addons.reduce(
+                (sum, a) => sum + Number(a.addon.price) * a.quantity,
+                0
+              );
+              const lineTotal = (unitPrice + addonsUnitTotal) * line.quantity;
+              const isOpen = expandedAddonsKey === line.key;
+
+              return (
+                <div key={line.key} className="py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="truncate text-[13px] font-medium leading-tight text-foreground">
+                        {line.menuItem.name}
+                        {line.variant ? (
+                          <span className="font-normal text-ink-muted">
+                            {" "}
+                            · {line.variant.name}
+                          </span>
+                        ) : null}
+                      </div>
+                      {line.addons.length > 0 && (
+                        <div className="mt-0.5 truncate text-[11px] text-brand-hover">
+                          + {line.addons.map((a) => a.addon.name).join(", ")}
+                        </div>
+                      )}
                     </div>
-                    <div className="text-[12px] tabular-nums text-ink-muted">
-                      {formatPKR(line.variant ? line.variant.price : line.menuItem.base_price)}
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => updateQty(line.key, -1)}
-                      aria-label="Decrease quantity"
-                      className="flex size-7 items-center justify-center rounded-full border border-black/[0.12] bg-white text-ink-secondary hover:bg-subtle [@media(pointer:coarse)]:size-10"
-                    >
-                      <Minus className="h-3 w-3" />
-                    </button>
-                    <span className="w-5 text-center text-[13px] font-semibold tabular-nums text-foreground">
-                      {line.quantity}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => updateQty(line.key, 1)}
-                      aria-label="Increase quantity"
-                      className="flex size-7 items-center justify-center rounded-full bg-brand text-white hover:bg-brand-hover [@media(pointer:coarse)]:size-10"
-                    >
-                      <Plus className="h-3 w-3" strokeWidth={2.2} />
-                    </button>
                     <button
                       type="button"
                       onClick={() =>
                         setCart((prev) => prev.filter((c) => c.key !== line.key))
                       }
                       aria-label="Remove item"
-                      className="ml-0.5 flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-rose-50 hover:text-rose-600 [@media(pointer:coarse)]:size-10"
+                      className="flex size-6 shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-rose-50 hover:text-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                </div>
 
-                {addons.length > 0 && (
-                  <div className="mt-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedAddonsKey((prev) =>
-                            prev === line.key ? null : line.key
-                          )
-                        }
-                        className="inline-flex h-7 items-center gap-1 rounded-lg border border-black/[0.1] bg-background px-2.5 text-[11px] font-medium text-ink-secondary transition-colors hover:border-brand/40 hover:text-foreground"
-                      >
-                        <Plus className="h-3 w-3" />
-                        <span>
-                          {line.addons.length > 0
-                            ? `Add-ons (${line.addons.length})`
-                            : "Add-ons"}
-                        </span>
-                        {expandedAddonsKey === line.key ? (
-                          <ChevronUp className="h-3 w-3 opacity-60" />
-                        ) : (
-                          <ChevronDown className="h-3 w-3 opacity-60" />
-                        )}
-                      </button>
-
-                      {line.addons.map(({ addon }) => (
+                  <div className="mt-1.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[12px] font-semibold tabular-nums text-foreground">
+                        {formatPKR(lineTotal)}
+                      </span>
+                      {addons.length > 0 && (
                         <button
-                          key={addon.id}
                           type="button"
-                          onClick={() => toggleAddon(line.key, addon)}
-                          title={`Remove ${addon.name}`}
-                          className="inline-flex h-7 items-center gap-1 rounded-lg border border-brand/30 bg-brand-soft px-2 text-[11px] font-medium text-brand-hover hover:bg-brand/15"
+                          onClick={() =>
+                            setExpandedAddonsKey((prev) =>
+                              prev === line.key ? null : line.key
+                            )
+                          }
+                          className={`inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                            isOpen || line.addons.length > 0
+                              ? "bg-brand-soft text-brand-hover"
+                              : "text-ink-muted hover:bg-subtle hover:text-foreground"
+                          }`}
                         >
-                          <span>{addon.name}</span>
-                          <X className="h-3 w-3" />
+                          <span>
+                            {line.addons.length > 0
+                              ? `Extras (${line.addons.length})`
+                              : "+ Add-ons"}
+                          </span>
+                          {isOpen ? (
+                            <ChevronUp className="h-3 w-3" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3" />
+                          )}
                         </button>
-                      ))}
+                      )}
                     </div>
 
-                    {expandedAddonsKey === line.key && (
-                      <div className="mt-2 space-y-1 rounded-xl border border-black/[0.08] bg-background/70 p-2">
-                        {addons.map((a) => {
-                          const selected = line.addons.some((x) => x.addon.id === a.id);
-                          return (
-                            <button
-                              key={a.id}
-                              type="button"
-                              onClick={() => toggleAddon(line.key, a)}
-                              className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-2 text-left text-[12px] transition-colors ${
-                                selected
-                                  ? "border-brand bg-brand-soft font-medium text-brand-hover"
-                                  : "border-transparent bg-white text-foreground hover:border-black/[0.1]"
-                              }`}
-                            >
-                              <span className="truncate pr-2">{a.name}</span>
-                              <span className="shrink-0 tabular-nums text-[11px] font-semibold">
-                                {selected ? "Added · " : "+"}
-                                {formatPKR(a.price)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => updateQty(line.key, -1)}
+                        aria-label="Decrease quantity"
+                        className="flex size-6 items-center justify-center rounded-full border border-black/[0.12] bg-white text-ink-secondary hover:bg-subtle [@media(pointer:coarse)]:size-9"
+                      >
+                        <Minus className="h-3 w-3" />
+                      </button>
+                      <span className="w-5 text-center text-[12px] font-semibold tabular-nums text-foreground">
+                        {line.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateQty(line.key, 1)}
+                        aria-label="Increase quantity"
+                        className="flex size-6 items-center justify-center rounded-full bg-brand text-white hover:bg-brand-hover [@media(pointer:coarse)]:size-9"
+                      >
+                        <Plus className="h-3 w-3" strokeWidth={2.2} />
+                      </button>
+                    </div>
                   </div>
-                )}
-              </div>
-            ))}
+
+                  {addons.length > 0 && isOpen && (
+                    <div
+                      data-addons-panel
+                      className="mt-2 space-y-1 rounded-xl border border-black/[0.08] bg-background/80 p-2"
+                    >
+                      {addons.map((a) => {
+                        const selected = line.addons.some((x) => x.addon.id === a.id);
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => toggleAddon(line.key, a)}
+                            className={`flex w-full items-center justify-between rounded-lg border px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                              selected
+                                ? "border-brand bg-brand-soft font-medium text-brand-hover"
+                                : "border-transparent bg-white text-foreground hover:border-black/[0.1]"
+                            }`}
+                          >
+                            <span className="truncate pr-2">{a.name}</span>
+                            <span className="shrink-0 tabular-nums text-[11px] font-semibold">
+                              {selected ? "Added · " : "+"}
+                              {formatPKR(a.price)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                      <div className="flex items-center justify-between pt-1">
+                        {line.addons.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCart((prev) =>
+                                prev.map((c) =>
+                                  c.key === line.key ? { ...c, addons: [] } : c
+                                )
+                              )
+                            }
+                            className="text-[11px] font-medium text-rose-600 hover:underline"
+                          >
+                            Clear all
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        <Link
+                          href="/menu?tab=addons"
+                          className="text-[11px] font-medium text-brand hover:underline"
+                        >
+                          Edit prices →
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
