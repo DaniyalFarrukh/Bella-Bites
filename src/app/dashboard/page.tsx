@@ -181,9 +181,10 @@ export default function DashboardPage() {
   const periodUnpaidOrders = periodOrders.filter((o) => Number(o.balance_due || 0) >= 1);
   const periodSales = periodOrders.reduce((s, o) => s + getReceivedSaleAmount(o), 0);
 
-  // Money to collect: balance_due across non-cancelled orders in selected period (ignoring sub-rupee dust)
+  // Money to collect: balance_due across non-cancelled, non-refunded orders in selected period (ignoring sub-rupee dust)
   const moneyToCollect = periodOrders.reduce(
     (s, o) => {
+      if (o.payment_status === "refunded") return s;
       const due = Number(o.balance_due || 0);
       return s + (due >= 1 ? due : 0);
     },

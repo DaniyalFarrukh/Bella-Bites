@@ -85,12 +85,14 @@ function ReceiptContent() {
         {/* Large payment state banner at top */}
         <div
           className={`mb-3 rounded-lg border-2 py-2 text-center text-base font-bold tracking-wider ${
-            Number(order.balance_due) <= 0
+            order.payment_status === "refunded" || Number(order.balance_due) <= 0
               ? "border-black text-black"
               : "border-black bg-stone-100 text-black"
           }`}
         >
-          {Number(order.balance_due) <= 0
+          {order.payment_status === "refunded"
+            ? "REFUNDED"
+            : Number(order.balance_due) <= 0
             ? "PAID"
             : `COLLECT Rs ${Number(order.balance_due).toLocaleString("en-PK")}`}
         </div>

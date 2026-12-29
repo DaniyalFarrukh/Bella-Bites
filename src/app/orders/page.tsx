@@ -47,6 +47,9 @@ function getSimpleStatus(
   opts?: { riderCashCollected?: boolean; hasPendingDigital?: boolean }
 ): { label: string; className: string } {
   if (order.status === "cancelled") {
+    if (order.payment_status === "refunded") {
+      return { label: "Refunded", className: "bg-rose-50 text-rose-700" };
+    }
     return { label: "Cancelled", className: "bg-rose-50 text-rose-700" };
   }
   if (order.order_type === "delivery") {
@@ -113,6 +116,9 @@ function getAmountLabel(
   const due = Number(order.balance_due || 0);
   const riderName = order.riders?.full_name || "rider";
 
+  if (order.payment_status === "refunded") {
+    return { amount: formatPKR(total), state: "Refunded", warn: false };
+  }
   if (order.status === "cancelled") {
     return { amount: formatPKR(total), state: "Cancelled", warn: false };
   }
