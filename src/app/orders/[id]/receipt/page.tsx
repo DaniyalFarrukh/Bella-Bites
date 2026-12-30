@@ -199,12 +199,6 @@ function ReceiptContent() {
               <span>-{formatPKR(order.discount_amount)}</span>
             </div>
           )}
-          {Number(order.tax_amount) > 0 && (
-            <div className="flex justify-between">
-              <span>{settings?.tax_label || "GST"} ({order.tax_rate_percent}%)</span>
-              <span>{formatPKR(order.tax_amount)}</span>
-            </div>
-          )}
           {Number(order.delivery_fee) > 0 && (
             <div className="flex justify-between">
               <span>Delivery Fee</span>

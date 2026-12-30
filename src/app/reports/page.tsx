@@ -140,8 +140,8 @@ export default function ReportsPage() {
       downloadCsvFile(
         "bella-bites-sales-report.csv",
         buildCsvContent(
-          ["Order #", "Date", "Type", "Status", "Subtotal", "Discount", "Tax", "Delivery", "Total", "Verified Paid", "Balance Due"],
-          orders.map((o) => [o.order_number, o.created_at, o.order_type, o.status, o.subtotal, o.discount_amount, o.tax_amount, o.delivery_fee, o.total_amount, o.paid_amount, o.balance_due])
+          ["Order #", "Date", "Type", "Status", "Subtotal", "Discount", "Delivery", "Total", "Verified Paid", "Balance Due"],
+          orders.map((o) => [o.order_number, o.created_at, o.order_type, o.status, o.subtotal, o.discount_amount, o.delivery_fee, o.total_amount, o.paid_amount, o.balance_due])
         )
       );
     } else if (tab === "payments") {

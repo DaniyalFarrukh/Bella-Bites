@@ -44,10 +44,10 @@ export function calculateOrderTotals(params: {
 
   const discountAmount = roundMoney(Math.max(0, Math.min(params.discountAmount ?? 0, subtotal)));
   const taxableAmount = roundMoney(Math.max(0, subtotal - discountAmount));
-  const taxRate = Math.max(0, params.taxRatePercent ?? 0);
-  const taxAmount = Math.round(taxableAmount * (taxRate / 100));
+  // Menu prices are tax-inclusive; never add extra GST/tax on top
+  const taxAmount = 0;
   const deliveryFee = Math.round(Math.max(0, params.deliveryFee ?? 0));
-  const totalAmount = Math.round(taxableAmount + taxAmount + deliveryFee);
+  const totalAmount = Math.round(taxableAmount + deliveryFee);
 
   return { subtotal, discountAmount, taxableAmount, taxAmount, deliveryFee, totalAmount };
 }

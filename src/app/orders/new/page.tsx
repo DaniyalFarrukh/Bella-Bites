@@ -216,7 +216,6 @@ function CreateOrderContent() {
     };
   }, [expandedAddonsKey]);
 
-  const taxRate = paymentMethod === "card" ? 8 : Number(settings?.tax_rate_percent ?? 16);
   const deliveryFee =
     orderType === "delivery" && cart.length > 0
       ? Number(settings?.default_delivery_fee ?? 150)
@@ -234,10 +233,9 @@ function CreateOrderContent() {
           })),
         })),
         discountAmount: Number(discountAmount || 0),
-        taxRatePercent: taxRate,
         deliveryFee,
       }),
-    [cart, discountAmount, taxRate, deliveryFee]
+    [cart, discountAmount, deliveryFee]
   );
 
   const totalItemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
@@ -509,8 +507,8 @@ function CreateOrderContent() {
       specialInstructions: specialInstructions.trim() || null,
       subtotal: totals.subtotal,
       discountAmount: totals.discountAmount,
-      taxRatePercent: taxRate,
-      taxAmount: totals.taxAmount,
+      taxRatePercent: 0,
+      taxAmount: 0,
       deliveryFee: totals.deliveryFee,
       totalAmount: totals.totalAmount,
       confirmedAt: nowIso,
@@ -1062,12 +1060,6 @@ function CreateOrderContent() {
               <span className="tabular-nums font-medium">-{formatPKR(totals.discountAmount)}</span>
             </div>
           )}
-          <div className="flex justify-between text-ink-secondary">
-            <span>
-              {settings?.tax_label || "GST"} ({taxRate}%)
-            </span>
-            <span className="tabular-nums font-medium text-foreground">{formatPKR(totals.taxAmount)}</span>
-          </div>
           {deliveryFee > 0 && (
             <div className="flex justify-between text-ink-secondary">
               <span>Delivery charges</span>

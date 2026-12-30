@@ -39,7 +39,7 @@ const PLANS = [
     features: [
       "Everything in Restaurant",
       "Dedicated branch onboarding with your team",
-      "Tailored tax settings & multi-outlet rollout",
+      "Tailored branch configuration & multi-outlet rollout",
       "Priority support for kitchen & POS hardware",
     ],
     highlighted: false,

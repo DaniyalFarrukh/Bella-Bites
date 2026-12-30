@@ -8,7 +8,7 @@ const STEPS = [
   [
     "01",
     "Set up the restaurant",
-    "Tables, menu categories, recipes, tax rates, and delivery fees stay in one place.",
+    "Tables, menu categories, recipes, and delivery fees stay in one place.",
   ],
   [
     "02",

@@ -34,7 +34,6 @@ function OrderDetailsContent() {
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [addons, setAddons] = useState<Addon[]>([]);
   const [role, setRole] = useState<StaffRole | null>(null);
-  const [defaultTaxRate, setDefaultTaxRate] = useState<number>(16);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +75,7 @@ function OrderDetailsContent() {
           .maybeSingle();
         if (prof?.role) setRole(prof.role as StaffRole);
       }
-      const [orderRes, itemsRes, paymentsRes, menuRes, addonRes, settingsRes] = await Promise.all([
+      const [orderRes, itemsRes, paymentsRes, menuRes, addonRes] = await Promise.all([
         supabase
           .from("orders")
           .select("*, restaurant_tables(table_number, section), riders(full_name, phone)")
@@ -95,12 +94,8 @@ function OrderDetailsContent() {
           .eq("is_active", true)
           .order("name"),
         supabase.from("addons").select("*").eq("is_active", true).eq("is_available", true).order("name"),
-        supabase.from("restaurant_settings").select("tax_rate_percent").eq("id", 1).maybeSingle(),
       ]);
       if (orderRes.error) throw orderRes.error;
-      if (settingsRes.data?.tax_rate_percent != null) {
-        setDefaultTaxRate(Number(settingsRes.data.tax_rate_percent));
-      }
       setOrder(orderRes.data as Order);
       setItems((itemsRes.data || []) as OrderItem[]);
       setPayments((paymentsRes.data || []) as Payment[]);
@@ -190,19 +185,6 @@ function OrderDetailsContent() {
     }
   };
 
-  const computeExpectedTotalForMethod = (ord: Order, method: PaymentMethod) => {
-    const subtotal = Number(ord.subtotal || 0);
-    const discount = Number(ord.discount_amount || 0);
-    const deliveryFee = Number(ord.delivery_fee || 0);
-    const taxable = Math.max(0, subtotal - discount);
-    const taxRate = method === "card" ? 8 : defaultTaxRate;
-    const tax = Math.round(taxable * (taxRate / 100));
-    const total = Math.round(taxable + tax + deliveryFee);
-    const netPaid = Math.max(0, Number(ord.paid_amount || 0) - Number(ord.refunded_amount || 0));
-    const due = Math.round(Math.max(0, total - netPaid));
-    return { taxRate, tax, total, due };
-  };
-
   const handleSwitchMethodOnly = async (nextMethod: PaymentMethod) => {
     if (!order || nextMethod === order.preferred_payment_method) return;
     setBusy(true);
@@ -221,9 +203,7 @@ function OrderDetailsContent() {
         setPayAmount(String(updated.balance_due ?? 0));
       }
       setNotice(
-        `Payment method changed to ${nextMethod.replace("_", " ").toUpperCase()} (${
-          nextMethod === "card" ? "8%" : `${defaultTaxRate}%`
-        } GST).`
+        `Payment method changed to ${nextMethod.replace("_", " ").toUpperCase()}.`
       );
       await loadOrder();
     } catch (e) {
@@ -241,7 +221,7 @@ function OrderDetailsContent() {
       setError(null);
       const supabase = createClient();
 
-      // If payment method changed (e.g. Card failed -> Cash), update order method & GST server-side first
+      // If payment method changed (e.g. Card failed -> Cash), update order method server-side first
       if (payMethod !== order.preferred_payment_method) {
         const { error: switchErr } = await supabase.rpc(
           "change_order_payment_method_atomic",
@@ -621,12 +601,6 @@ function OrderDetailsContent() {
                   </span>
                 </div>
               )}
-              {Number(order.tax_amount) > 0 && (
-                <div className="flex justify-between text-ink-secondary">
-                  <span>Tax ({order.tax_rate_percent}%)</span>
-                  <span className="tabular-nums text-foreground">{formatPKR(order.tax_amount)}</span>
-                </div>
-              )}
               {Number(order.delivery_fee) > 0 && (
                 <div className="flex justify-between text-ink-secondary">
                   <span>Delivery fee</span>
@@ -661,7 +635,7 @@ function OrderDetailsContent() {
               <div className="mt-3 flex items-center justify-between rounded-lg bg-background px-3 py-2 text-[12px]">
                 <span className="text-ink-secondary">Payment method</span>
                 <span className="font-semibold capitalize text-foreground">
-                  {order.preferred_payment_method.replace("_", " ")} ({order.tax_rate_percent}% GST)
+                  {order.preferred_payment_method.replace("_", " ")}
                 </span>
               </div>
             )}
@@ -743,8 +717,8 @@ function OrderDetailsContent() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {(
                 [
-                  { id: "cash", label: `Cash (${defaultTaxRate}%)` },
-                  { id: "card", label: "Card (8%)" },
+                  { id: "cash", label: "Cash" },
+                  { id: "card", label: "Card" },
                   { id: "easypaisa", label: "Easypaisa" },
                   { id: "jazzcash", label: "JazzCash" },
                   { id: "bank_transfer", label: "Bank transfer" },
@@ -753,13 +727,7 @@ function OrderDetailsContent() {
                 <button
                   key={m.id}
                   type="button"
-                  onClick={() => {
-                    setPayMethod(m.id);
-                    if (order) {
-                      const preview = computeExpectedTotalForMethod(order, m.id);
-                      setPayAmount(String(preview.due));
-                    }
-                  }}
+                  onClick={() => setPayMethod(m.id)}
                   className={`h-10 rounded-xl border text-[12px] font-semibold transition-colors ${
                     payMethod === m.id
                       ? "border-brand bg-brand text-white"
@@ -770,25 +738,22 @@ function OrderDetailsContent() {
                 </button>
               ))}
             </div>
-            {order && payMethod !== order.preferred_payment_method && (() => {
-              const preview = computeExpectedTotalForMethod(order, payMethod);
-              return (
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
-                  <span>
-                    Switching to <strong className="capitalize">{payMethod.replace("_", " ")}</strong> sets GST to{" "}
-                    <strong>{preview.taxRate}%</strong> (new total <strong>{formatPKR(preview.total)}</strong>).
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleSwitchMethodOnly(payMethod)}
-                    className="shrink-0 font-semibold text-amber-950 underline underline-offset-2 hover:opacity-80 disabled:opacity-50"
-                  >
-                    Update bill only
-                  </button>
-                </div>
-              );
-            })()}
+            {order && payMethod !== order.preferred_payment_method && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                <span>
+                  Payment method will change to{" "}
+                  <strong className="capitalize">{payMethod.replace("_", " ")}</strong>.
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleSwitchMethodOnly(payMethod)}
+                  className="shrink-0 font-semibold text-amber-950 underline underline-offset-2 hover:opacity-80 disabled:opacity-50"
+                >
+                  Update method only
+                </button>
+              </div>
+            )}
           </div>
           <div>
             <label className="mb-1 block font-semibold">Amount (PKR)</label>

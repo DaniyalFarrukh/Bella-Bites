@@ -17,8 +17,6 @@ export default function SettingsPage() {
     tagline: "Enjoy our deliciously diverse menu",
     phone: "+92-329-8698197 / 0997-441152",
     address: "Mall of Mansehra, Near Shell Pump, Pakhwal Chowk",
-    tax_rate_percent: 16,
-    tax_label: "GST",
     default_delivery_fee: 150,
     receipt_footer: "Thank you for dining with Bella Bite Mansehra",
     easypaisa_account_title: "Bella Bite Restaurant",
@@ -59,8 +57,8 @@ export default function SettingsPage() {
           tagline: form.tagline,
           phone: form.phone,
           address: form.address,
-          tax_rate_percent: Number(form.tax_rate_percent || 0),
-          tax_label: form.tax_label,
+          tax_rate_percent: 0,
+          tax_label: "",
           default_delivery_fee: Number(form.default_delivery_fee || 0),
           receipt_footer: form.receipt_footer,
           easypaisa_account_title: form.easypaisa_account_title,
@@ -80,7 +78,7 @@ export default function SettingsPage() {
   return (
     <AppShell
       title="Settings & Payment Configuration"
-      subtitle="Restaurant branding, configurable GST tax, delivery charges, and Easypaisa/JazzCash account labels"
+      subtitle="Restaurant branding, delivery charges, and Easypaisa/JazzCash account labels"
     >
       {!isConfigured && <SetupBanner />}
       {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
@@ -102,20 +100,9 @@ export default function SettingsPage() {
             <label className="mb-1 block font-semibold">Address</label>
             <input value={form.address || ""} onChange={(e) => setForm({ ...form, address: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
           </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="mb-1 block font-semibold">Tax Label</label>
-              <input value={form.tax_label || "GST"} onChange={(e) => setForm({ ...form, tax_label: e.target.value })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Tax Rate (%)</label>
-              <input type="number" step="0.01" min="0" max="100" value={form.tax_rate_percent ?? 16} onChange={(e) => setForm({ ...form, tax_rate_percent: Number(e.target.value) })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
-              <p className="mt-1 text-[10px] text-ink-muted">Card payments automatically use 8% GST.</p>
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold">Default Delivery Fee (PKR)</label>
-              <input type="number" min="0" value={form.default_delivery_fee ?? 150} onChange={(e) => setForm({ ...form, default_delivery_fee: Number(e.target.value) })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
-            </div>
+          <div>
+            <label className="mb-1 block font-semibold">Default Delivery Fee (PKR)</label>
+            <input type="number" min="0" value={form.default_delivery_fee ?? 150} onChange={(e) => setForm({ ...form, default_delivery_fee: Number(e.target.value) })} className="w-full rounded-xl border border-black/[0.08] px-3 py-2" />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>

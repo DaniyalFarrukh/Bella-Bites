@@ -63,7 +63,7 @@ const QUICK_ITEMS: QuickItem[] = [
   { label: "Suppliers", group: "Pages", href: "/suppliers", keywords: "vendors contact phone", icon: Store },
   { label: "Reports & CSV export", group: "Pages", href: "/reports", keywords: "sales analytics export", icon: BarChart3 },
   { label: "Staff & roles", group: "Pages", href: "/staff", keywords: "users admin cashier", icon: Users },
-  { label: "Settings", group: "Pages", href: "/settings", keywords: "tax gst delivery fee address", icon: Settings },
+  { label: "Settings", group: "Pages", href: "/settings", keywords: "delivery fee address branding", icon: Settings },
 ];
 
 export function QuickJumpModal({

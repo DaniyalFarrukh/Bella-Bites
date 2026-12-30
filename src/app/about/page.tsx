@@ -19,7 +19,7 @@ const PRINCIPLES = [
   ],
   [
     "Server-verified math",
-    "Order prices, discounts, tax, recipe deductions, and shift drawer totals are calculated atomically in Postgres.",
+    "Order prices, discounts, recipe deductions, and shift drawer totals are calculated atomically in Postgres.",
   ],
   [
     "Built for real outages",
