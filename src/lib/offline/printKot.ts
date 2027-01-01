@@ -75,12 +75,18 @@ export function printKitchenKotSlip(data: KitchenKotSlipData): boolean {
 
   let rollWidth: "80mm" | "58mm" = "80mm";
   try {
-    const saved = window.localStorage.getItem("bb_receipt_width");
-    if (saved === "58mm") rollWidth = "58mm";
+    const saved = window.localStorage.getItem("bb_receipt_paper_size");
+    if (saved === "58mm" || saved === "80mm") rollWidth = saved;
   } catch {
     // ignore storage errors
   }
-  const safeWidth = rollWidth === "58mm" ? "48mm" : "72mm";
+  const isCompact = rollWidth === "58mm";
+  const safeWidth = isCompact ? "48mm" : "72mm";
+  const pad = isCompact ? "2mm" : "3mm";
+  const baseFont = isCompact ? "10px" : "11px";
+  const lineH = isCompact ? "1.25" : "1.375";
+  const titleSize = isCompact ? "14px" : "16px";
+  const itemSize = isCompact ? "11px" : "12px";
 
   const timeText = new Date(data.createdAt || Date.now()).toLocaleTimeString("en-PK", {
     hour: "numeric",
@@ -155,19 +161,20 @@ export function printKitchenKotSlip(data: KitchenKotSlipData): boolean {
       body {
         width: ${safeWidth};
         max-width: ${safeWidth};
-        padding: 3mm 2mm;
+        padding: ${pad};
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         color: #000;
-        font-size: 11px;
-        line-height: 1.35;
+        font-size: ${baseFont};
+        line-height: ${lineH};
+        word-break: break-word;
       }
       .center { text-align: center; }
-      .title { font-size: 13px; font-weight: 800; letter-spacing: 0.03em; }
-      .target { font-size: 11px; margin-top: 2px; }
-      .meta-top { font-size: 10px; color: #333; margin-top: 2px; }
+      .title { font-size: ${titleSize}; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+      .target { font-size: ${baseFont}; font-weight: 700; margin-top: 2px; }
+      .meta-top { font-size: 10px; color: #000; margin-top: 2px; }
       .divider { border-top: 1px dashed #000; margin: 6px 0; }
       .item { padding: 3px 0; }
-      .item-main { font-size: 12px; }
+      .item-main { font-size: ${itemSize}; }
       .sub { margin-left: 16px; font-size: 10px; }
       .note { margin-left: 16px; font-size: 10px; font-weight: 700; }
       .order-note { margin-top: 6px; padding: 4px; border: 1px solid #000; font-size: 10px; }
