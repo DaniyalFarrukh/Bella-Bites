@@ -123,17 +123,22 @@ export function readQueue(): OfflineQueueEntry[] {
   }
 }
 
-function writeQueue(entries: OfflineQueueEntry[]): void {
-  if (!isBrowser()) return;
+function writeQueue(entries: OfflineQueueEntry[]): boolean {
+  if (!isBrowser()) return false;
   try {
     window.localStorage.setItem(QUEUE_KEY, JSON.stringify(entries));
     emitQueueChanged();
+    return true;
   } catch {
-    // Storage quota full or blocked
+    return false;
   }
 }
 
-export function enqueueOfflineOrder(payload: OfflineOrderPayload): OfflineQueueEntry {
+export type EnqueueOfflineResult =
+  | { ok: true; entry: OfflineQueueEntry }
+  | { ok: false; error: string };
+
+export function enqueueOfflineOrder(payload: OfflineOrderPayload): EnqueueOfflineResult {
   const entry: OfflineQueueEntry = {
     id: `local-${Date.now()}-${Math.floor(Math.random() * 10000)}`,
     type: "create_order",
@@ -143,8 +148,15 @@ export function enqueueOfflineOrder(payload: OfflineOrderPayload): OfflineQueueE
     payload,
   };
   const current = readQueue();
-  writeQueue([...current, entry]);
-  return entry;
+  const saved = writeQueue([...current, entry]);
+  if (!saved) {
+    return {
+      ok: false,
+      error:
+        "Could not save order to device storage (storage full or blocked). Keep this screen open and retry once internet returns.",
+    };
+  }
+  return { ok: true, entry };
 }
 
 export function removeQueueEntry(id: string): void {

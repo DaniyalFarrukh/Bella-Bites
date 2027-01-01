@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   Package,
   Plus,
+  Receipt,
   Search,
   Settings,
   ShoppingCart,
@@ -74,6 +75,7 @@ const QUICK_ITEMS: QuickItem[] = [
         { label: "Suppliers", group: "Pages" as const, href: "/suppliers", keywords: "vendors contact phone", icon: Store },
       ]
     : []),
+  { label: "Expenses", group: "Pages", href: "/expenses", keywords: "staff roti tea daily spend cost", icon: Receipt },
   { label: "Reports & CSV export", group: "Pages", href: "/reports", keywords: "sales analytics export", icon: BarChart3 },
   { label: "Staff & roles", group: "Pages", href: "/staff", keywords: "users admin cashier", icon: Users },
   { label: "Settings", group: "Pages", href: "/settings", keywords: "delivery fee address branding", icon: Settings },

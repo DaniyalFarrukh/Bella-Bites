@@ -102,17 +102,23 @@ export default function KitchenPage() {
           <meta charset="utf-8" />
           <title>KOT #${escapeHtml(order.order_number)}</title>
           <style>
-            @page { margin: 4mm; size: auto; }
-            body {
+            @page { margin: 0; }
+            * { box-sizing: border-box; }
+            html, body {
               margin: 0;
-              padding: 12px;
+              padding: 0;
+              height: auto;
+              min-height: 0;
+              background: #fff;
+            }
+            body {
+              padding: 3mm;
               font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
               color: #000;
-              background: #fff;
-              width: 100%;
-              max-width: 300px;
-              font-size: 13px;
-              line-height: 1.35;
+              width: 72mm;
+              max-width: 72mm;
+              font-size: 11px;
+              line-height: 1.3;
             }
           </style>
         </head>
@@ -314,20 +320,9 @@ export default function KitchenPage() {
       setError(null);
       setNotice(null);
       const supabase = createClient();
-      await supabase
-        .from("order_items")
-        .update({ kitchen_status: "ready", ready_at: new Date().toISOString() })
-        .eq("order_id", order.id);
-
-      const patch: Record<string, unknown> = {
-        kitchen_status: "ready",
-        status: "ready",
-        ready_at: new Date().toISOString(),
-      };
-      if (order.order_type === "delivery" && order.delivery_status === "awaiting_preparation") {
-        patch.delivery_status = "ready_for_dispatch";
-      }
-      const { error: err } = await supabase.from("orders").update(patch).eq("id", order.id);
+      const { error: err } = await supabase.rpc("mark_order_ready_atomic", {
+        p_order_id: order.id,
+      });
       if (err) throw err;
       setNotice(`Order #${order.order_number} marked ready.`);
       await loadBoard();

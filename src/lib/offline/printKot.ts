@@ -128,18 +128,23 @@ export function printOfflineKot(
     <meta charset="utf-8" />
     <title>KOT #${escapeHtml(payload.orderNumber)}</title>
     <style>
-      @page { margin: 4mm; size: auto; }
+      @page { margin: 0; }
       * { box-sizing: border-box; }
-      body {
+      html, body {
         margin: 0;
-        padding: 8px;
+        padding: 0;
+        height: auto;
+        min-height: 0;
+        background: #fff;
+      }
+      body {
+        padding: 3mm;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         color: #000;
-        background: #fff;
-        width: 100%;
-        max-width: 300px;
-        font-size: 13px;
-        line-height: 1.35;
+        width: 72mm;
+        max-width: 72mm;
+        font-size: 11px;
+        line-height: 1.3;
       }
       .center { text-align: center; }
       .badge {

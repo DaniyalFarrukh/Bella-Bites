@@ -11,6 +11,7 @@ import { EmptyState, ErrorBanner, LoadingState, Modal, TableScroll } from "@/com
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { getErrorMessage } from "@/lib/supabase/errors";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 import { formatPKR } from "@/lib/domain/calculations";
 import { buildCsvContent, downloadCsvFile } from "@/lib/domain/workflows";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
@@ -75,15 +76,38 @@ export default function PaymentsPage() {
     }
     try {
       const supabase = createClient();
-      const { data, error: err } = await supabase
-        .from("payments")
-        .select(
-          "*, orders(order_number, order_type, customer_name, customer_phone, total_amount, balance_due, order_items(quantity, item_name_snapshot, variant_name_snapshot))"
-        )
-        .order("paid_at", { ascending: false })
-        .limit(300);
-      if (err) throw err;
-      setPayments((data || []) as PaymentWithItems[]);
+      const selectCols =
+        "*, orders(order_number, order_type, customer_name, customer_phone, total_amount, balance_due, order_items(quantity, item_name_snapshot, variant_name_snapshot))";
+
+      // Always fetch ALL pending_verification rows directly in DB so older transfers are never hidden by newer payments
+      const [pendingRows, recentRes] = await Promise.all([
+        fetchAllRows<PaymentWithItems>((from, to) =>
+          supabase
+            .from("payments")
+            .select(selectCols)
+            .eq("status", "pending_verification")
+            .order("paid_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to)
+        ),
+        supabase
+          .from("payments")
+          .select(selectCols)
+          .neq("status", "pending_verification")
+          .order("paid_at", { ascending: false })
+          .limit(500),
+      ]);
+      if (recentRes.error) throw recentRes.error;
+
+      const byId = new Map<string, PaymentWithItems>();
+      for (const p of pendingRows) byId.set(p.id, p);
+      for (const p of (recentRes.data || []) as PaymentWithItems[]) {
+        if (!byId.has(p.id)) byId.set(p.id, p);
+      }
+      const merged = Array.from(byId.values()).sort(
+        (a, b) => new Date(b.paid_at).getTime() - new Date(a.paid_at).getTime()
+      );
+      setPayments(merged);
     } catch (e) {
       setError(getErrorMessage(e, "Could not load payments. Try again."));
     } finally {

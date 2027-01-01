@@ -513,8 +513,16 @@ export default function OrdersPage() {
           </span>
         </div>
 
-        {/* Column 4: Compact next-step button + ⋯ menu */}
+        {/* Column 4: Print bill + compact next-step button + ⋯ menu */}
         <div className="flex items-center gap-1.5 pt-1 md:justify-end md:pt-0">
+          <Link
+            href={`/orders/${order.id}/receipt`}
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-black/[0.15] bg-white px-2.5 text-[12px] font-medium text-foreground transition-colors hover:bg-subtle md:h-8"
+          >
+            <Printer className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.7} />
+            <span>Print bill</span>
+          </Link>
+
           {nextStep.kind === "button" ? (
             <button
               type="button"
@@ -696,7 +704,7 @@ export default function OrdersPage() {
             <div>Table / Customer</div>
             <div>Status</div>
             <div>Amount</div>
-            <div className="w-[144px]" />
+            <div className="w-[236px]" />
           </div>
 
           <div className="space-y-5">

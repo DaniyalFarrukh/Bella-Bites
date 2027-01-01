@@ -12,6 +12,7 @@ import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import { INVENTORY_ENABLED } from "@/lib/features";
 import { canTransitionOrderStatus } from "@/lib/domain/workflows";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type {
   Addon,
   MenuItem,
@@ -124,6 +125,10 @@ function OrderDetailsContent() {
   useEffect(() => {
     loadOrder();
   }, [loadOrder]);
+
+  useRealtimeRefresh(["orders", "order_items", "payments", "refunds"], loadOrder, {
+    enabled: Boolean(orderId),
+  });
 
   const updateOrderStatus = async (next: OrderStatus) => {
     if (!order || !canTransitionOrderStatus(order.status, next) || next === "cancelled") return;

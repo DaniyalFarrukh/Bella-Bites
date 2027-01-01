@@ -15,7 +15,28 @@ function ReceiptContent() {
   const [order, setOrder] = useState<Order | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
   const [settings, setSettings] = useState<RestaurantSettings | null>(null);
+  const [paperSize, setPaperSize] = useState<"80mm" | "58mm">("80mm");
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("bb_receipt_paper_size");
+      if (saved === "58mm" || saved === "80mm") {
+        setPaperSize(saved);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const changePaperSize = (size: "80mm" | "58mm") => {
+    setPaperSize(size);
+    try {
+      window.localStorage.setItem("bb_receipt_paper_size", size);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -62,60 +83,98 @@ function ReceiptContent() {
     return <div className="p-10 text-center text-sm text-rose-700">Order not found.</div>;
   }
 
+  const isCompact = paperSize === "58mm";
+  // Safe printable width inside physical thermal roll margins (prevents right-edge clipping & Chrome shrink-to-fit)
+  const printWidth = isCompact ? "48mm" : "72mm";
+
   return (
-    <div className="min-h-dvh bg-background px-3 pt-[calc(1rem+var(--bb-safe-top))] pb-[calc(1rem+var(--bb-safe-bottom))] sm:px-4 sm:pt-8">
-      <div className="no-print mx-auto mb-4 flex max-w-[380px] flex-wrap items-center justify-between gap-2">
+    <div className="min-h-dvh bg-background px-3 pt-[calc(1rem+var(--bb-safe-top))] pb-[calc(1rem+var(--bb-safe-bottom))] sm:px-4 sm:pt-8 print:block print:h-auto print:min-h-0 print:bg-white print:p-0">
+      {/* Zero @page margin hides browser URL/date headers & lets the thermal printer driver control exact roll width */}
+      <style>{`
+        @media print {
+          @page {
+            margin: 0;
+          }
+          html, body {
+            width: auto !important;
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #fff !important;
+            overflow: visible !important;
+          }
+        }
+      `}</style>
+
+      <div className="no-print mx-auto mb-4 flex max-w-[340px] flex-wrap items-center justify-between gap-2">
         <Link
           href={`/orders/${order.id}`}
-          className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-semibold text-foreground"
+          className="inline-flex h-10 items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-semibold text-foreground"
         >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Order
+          <ArrowLeft className="h-3.5 w-3.5" /> Back
         </Link>
+
+        <div className="inline-flex rounded-lg border border-black/[0.1] bg-white p-0.5 text-[11px] font-semibold">
+          {(["80mm", "58mm"] as const).map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              onClick={() => changePaperSize(sz)}
+              className={`h-8 rounded-md px-2.5 transition-colors ${
+                paperSize === sz
+                  ? "bg-foreground text-white"
+                  : "text-ink-secondary hover:text-foreground"
+              }`}
+            >
+              {sz}
+            </button>
+          ))}
+        </div>
+
         <button
           type="button"
           onClick={handlePrint}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-xs font-semibold text-white"
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand px-3.5 text-xs font-semibold text-white"
         >
-          <Printer className="h-3.5 w-3.5" /> Print Receipt
+          <Printer className="h-3.5 w-3.5" /> Print
         </button>
       </div>
 
-      {/* Print-friendly thermal receipt layout (80mm compatible) */}
-      <div className="mx-auto max-w-[380px] rounded-2xl border border-black/[0.08] bg-white p-4 font-mono text-xs break-words text-black shadow-sm sm:p-6 print:max-w-full print:border-0 print:p-6 print:shadow-none">
-        {/* Large payment state banner at top */}
-        <div
-          className={`mb-3 rounded-lg border-2 py-2 text-center text-base font-bold tracking-wider ${
-            order.payment_status === "refunded" || Number(order.balance_due) <= 0
-              ? "border-black text-black"
-              : "border-black bg-stone-100 text-black"
-          }`}
-        >
-          {order.payment_status === "refunded"
-            ? "REFUNDED"
-            : Number(order.balance_due) <= 0
-            ? "PAID"
-            : `COLLECT Rs ${Number(order.balance_due).toLocaleString("en-PK")}`}
-        </div>
-
-        <div className="border-b border-dashed border-stone-400 pb-3 text-center">
+      {/* Exact thermal roll receipt layout (80mm standard counter / 58mm compact) */}
+      <div
+        style={{ ["--receipt-print-w" as string]: printWidth }}
+        className={`mx-auto rounded-lg border border-black/[0.08] bg-white font-mono break-words text-black shadow-sm print:mx-0 print:w-[var(--receipt-print-w)] print:max-w-none print:rounded-none print:border-0 print:shadow-none ${
+          isCompact
+            ? "w-[58mm] max-w-full p-[2.5mm] text-[10px] leading-tight print:p-[2mm]"
+            : "w-[80mm] max-w-full p-[4mm] text-[11px] leading-snug print:p-[3mm]"
+        }`}
+      >
+        <div className="border-b border-dashed border-black pb-2 text-center">
           <img
             src="/bella-bite-logo.png"
             alt="Bella Bite"
-            className="mx-auto mb-1.5 h-14 w-14 object-contain"
+            className={`mx-auto mb-1 object-contain grayscale contrast-125 ${
+              isCompact ? "h-9 w-9" : "h-12 w-12"
+            }`}
           />
-          <div className="text-lg font-semibold tracking-wider">
+          <div className={`font-bold tracking-wider uppercase ${isCompact ? "text-sm" : "text-base"}`}>
             {settings?.restaurant_name || "BELLA BITE"}
           </div>
-          <div className="text-[11px]">{settings?.address || "Mall of Mansehra, Near Shell Pump, Pakhwal Chowk"}</div>
-          <div className="text-[11px]">{settings?.phone || "+92-329-8698197 / 0997-441152"}</div>
+          <div className="text-[10px] leading-tight">
+            {settings?.address || "Mall of Mansehra, Near Shell Pump, Pakhwal Chowk"}
+          </div>
+          <div className="text-[10px] leading-tight">
+            {settings?.phone || "+92-329-8698197 / 0997-441152"}
+          </div>
           {order.reprint_count > 0 && (
-            <div className="mt-1 inline-block border border-black px-2 py-0.5 text-[10px] font-semibold">
-              DUPLICATE / REPRINT #{order.reprint_count}
+            <div className="mt-1 inline-block border border-black px-1.5 py-0.5 text-[9px] font-bold">
+              REPRINT #{order.reprint_count}
             </div>
           )}
         </div>
 
-        <div className="space-y-1 border-b border-dashed border-stone-400 py-3 text-[11px]">
+        <div className="space-y-0.5 border-b border-dashed border-black py-2 text-[10px]">
           <div className="flex justify-between">
             <span>Invoice:</span>
             <span className="font-semibold">{order.invoice_number}</span>
@@ -164,58 +223,58 @@ function ReceiptContent() {
           )}
         </div>
 
-        <div className="border-b border-dashed border-stone-400 py-3">
-          <div className="mb-1.5 flex justify-between font-semibold">
+        <div className="border-b border-dashed border-black py-2">
+          <div className="mb-1 flex justify-between font-bold">
             <span>ITEM</span>
-            <span>AMOUNT</span>
+            <span>AMT</span>
           </div>
           {items.map((item) => (
-            <div key={item.id} className="mb-2">
-              <div className="flex justify-between">
-                <span>
+            <div key={item.id} className="mb-1">
+              <div className="flex justify-between gap-2">
+                <span className="min-w-0 flex-1">
                   {item.quantity}x {item.item_name_snapshot}
                   {item.variant_name_snapshot ? ` (${item.variant_name_snapshot})` : ""}
                 </span>
-                <span>{formatPKR(item.line_subtotal)}</span>
+                <span className="shrink-0 tabular-nums">{formatPKR(item.line_subtotal)}</span>
               </div>
               {(item.order_item_addons || []).map((a) => (
-                <div key={a.id} className="flex justify-between pl-3 text-[10px] text-stone-700">
-                  <span>+ {a.quantity}x {a.addon_name_snapshot}</span>
-                  <span>{formatPKR(a.line_total)}</span>
+                <div key={a.id} className="flex justify-between gap-2 pl-2.5 text-[9.5px]">
+                  <span className="min-w-0 flex-1">+ {a.quantity}x {a.addon_name_snapshot}</span>
+                  <span className="shrink-0 tabular-nums">{formatPKR(a.line_total)}</span>
                 </div>
               ))}
             </div>
           ))}
         </div>
 
-        <div className="space-y-1 border-b border-dashed border-stone-400 py-3 text-[11px]">
+        <div className="space-y-0.5 border-b border-dashed border-black py-2 text-[10px]">
           <div className="flex justify-between">
             <span>Subtotal</span>
-            <span>{formatPKR(order.subtotal)}</span>
+            <span className="tabular-nums">{formatPKR(order.subtotal)}</span>
           </div>
           {Number(order.discount_amount) > 0 && (
             <div className="flex justify-between">
               <span>Discount</span>
-              <span>-{formatPKR(order.discount_amount)}</span>
+              <span className="tabular-nums">-{formatPKR(order.discount_amount)}</span>
             </div>
           )}
           {Number(order.delivery_fee) > 0 && (
             <div className="flex justify-between">
               <span>Delivery Fee</span>
-              <span>{formatPKR(order.delivery_fee)}</span>
+              <span className="tabular-nums">{formatPKR(order.delivery_fee)}</span>
             </div>
           )}
-          <div className="flex justify-between border-t border-stone-300 pt-1 text-sm font-semibold">
+          <div className={`flex justify-between border-t border-black pt-1 font-bold ${isCompact ? "text-xs" : "text-sm"}`}>
             <span>TOTAL</span>
-            <span>{formatPKR(order.total_amount)}</span>
+            <span className="tabular-nums">{formatPKR(order.total_amount)}</span>
           </div>
           <div className="flex justify-between">
             <span>Paid</span>
-            <span>{formatPKR(order.paid_amount)}</span>
+            <span className="tabular-nums">{formatPKR(order.paid_amount)}</span>
           </div>
-          <div className="flex justify-between font-semibold">
+          <div className="flex justify-between font-bold">
             <span>Balance Due</span>
-            <span>{formatPKR(order.balance_due)}</span>
+            <span className="tabular-nums">{formatPKR(order.balance_due)}</span>
           </div>
           <div className="flex justify-between">
             <span>Method:</span>
@@ -223,7 +282,7 @@ function ReceiptContent() {
           </div>
         </div>
 
-        <p className="mt-4 text-center text-[10px] text-stone-700">
+        <p className="mt-2.5 text-center text-[9.5px] leading-tight">
           {settings?.receipt_footer || "Thank you for dining with Bella Bite!"}
         </p>
       </div>

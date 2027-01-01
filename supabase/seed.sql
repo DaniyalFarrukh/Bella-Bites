@@ -419,6 +419,16 @@ INSERT INTO public.purchases (
   ('f9000000-0000-0000-0000-000000000001', 'PO-1001', '10000000-0000-0000-0000-000000000001', 'INV-AMP-882', 'received', CURRENT_DATE - 1, 9200.00, 'Weekly chilled chicken batch — 10 kg received as 10,000 g', now() - interval '1 day')
 ON CONFLICT (id) DO NOTHING;
 
+-- 20. Synchronize sequences with seeded identifiers so the first live insert never collides
+SELECT setval(
+  'public.settlement_number_seq',
+  GREATEST(
+    COALESCE((SELECT MAX((regexp_match(settlement_number, '(\d+)$'))[1]::bigint) FROM public.rider_settlements), 1),
+    1
+  ),
+  true
+);
+
 INSERT INTO public.purchase_items (
   purchase_id, ingredient_id, ordered_quantity, received_quantity, unit_code, unit_cost, total_cost
 ) VALUES

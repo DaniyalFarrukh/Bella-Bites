@@ -105,7 +105,8 @@ export default function ReservationsPage() {
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const code = `RES-${Date.now().toString().slice(-5)}`;
+      const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+      const code = `RES-${Date.now().toString().slice(-6)}-${rand}`;
       const { error: err } = await supabase.from("reservations").insert({
         reservation_code: code,
         table_id: tableId,
@@ -157,31 +158,38 @@ export default function ReservationsPage() {
       const { error: err } = await supabase.from("reservations").update({ status }).eq("id", res.id);
       if (err) throw err;
       if (status === "seated") {
-        await supabase.from("restaurant_tables").update({ status: "occupied" }).eq("id", res.table_id);
+        const { error: tblErr } = await supabase
+          .from("restaurant_tables")
+          .update({ status: "occupied" })
+          .eq("id", res.table_id);
+        if (tblErr) throw tblErr;
       } else if (status === "completed") {
         // Release table only if it has no active/unpaid dine-in orders
-        const { data: openOrders } = await supabase
+        const { data: openOrders, error: openErr } = await supabase
           .from("orders")
           .select("id")
           .eq("table_id", res.table_id)
           .neq("status", "cancelled")
           .or("status.neq.completed,balance_due.gt.0")
           .limit(1);
+        if (openErr) throw openErr;
         if (!openOrders || openOrders.length === 0) {
-          await supabase
+          const { error: tblErr } = await supabase
             .from("restaurant_tables")
             .update({ status: "available" })
             .eq("id", res.table_id)
             .in("status", ["reserved", "occupied"]);
+          if (tblErr) throw tblErr;
         }
         setNotice(`Reservation ${res.reservation_code} marked completed.`);
       } else if (status === "cancelled" || status === "no_show") {
         // Only release if currently marked reserved (never overwrite occupied/cleaning!)
-        await supabase
+        const { error: tblErr } = await supabase
           .from("restaurant_tables")
           .update({ status: "available" })
           .eq("id", res.table_id)
           .eq("status", "reserved");
+        if (tblErr) throw tblErr;
       }
       loadData();
     } catch (e) {

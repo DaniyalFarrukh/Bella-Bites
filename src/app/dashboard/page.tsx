@@ -11,10 +11,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { AppShell } from "@/components/AppShell";
+import { AppShell, useStaffAuth } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import { INVENTORY_ENABLED } from "@/lib/features";
 import type { Ingredient, Order, Payment } from "@/types/database";
@@ -45,6 +46,29 @@ function formatShortDay(date: Date): string {
     weekday: "short",
     day: "numeric",
   }).format(date);
+}
+
+function SalesTileLink({
+  label,
+  value,
+  subtext,
+  tone,
+}: {
+  label: string;
+  value: string;
+  subtext: string;
+  tone: "green" | "amber" | "red" | "neutral";
+}) {
+  const { role } = useStaffAuth();
+  return (
+    <KpiTile
+      href={role === "admin" ? "/reports" : "/shifts"}
+      label={label}
+      value={value}
+      subtext={subtext}
+      tone={tone}
+    />
+  );
 }
 
 export default function DashboardPage() {
@@ -100,40 +124,50 @@ export default function DashboardPage() {
       const supabase = createClient();
       // Fetch 8 days of orders (covers full 7-day Asia/Karachi window + timezone buffer) without silent 300-row truncation
       const eightDaysAgoIso = new Date(Date.now() - 8 * 86400000).toISOString();
-      const [ordersRes, paymentsRes, ingredientsRes] = await Promise.all([
-        supabase
-          .from("orders")
-          .select(
-            "id, order_number, order_type, status, kitchen_status, delivery_status, payment_status, total_amount, paid_amount, refunded_amount, balance_due, created_at"
-          )
-          .gte("created_at", eightDaysAgoIso)
-          .order("created_at", { ascending: false })
-          .limit(1000),
-        supabase
-          .from("payments")
-          .select("id, status, amount, payment_method, paid_at, orders(order_type)")
-          .eq("status", "pending_verification")
-          .neq("payment_method", "cash")
-          .order("paid_at", { ascending: false })
-          .limit(500),
+      const [ordersOutcome, paymentsOutcome, ingredientsRes] = await Promise.all([
+        fetchAllRows<Order>((from, to) =>
+          supabase
+            .from("orders")
+            .select(
+              "id, order_number, order_type, status, kitchen_status, delivery_status, payment_status, total_amount, paid_amount, refunded_amount, balance_due, created_at"
+            )
+            .gte("created_at", eightDaysAgoIso)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to)
+        )
+          .then((data) => ({ data, error: null as unknown }))
+          .catch((error) => ({ data: null as Order[] | null, error })),
+        fetchAllRows<Payment>((from, to) =>
+          supabase
+            .from("payments")
+            .select("id, status, amount, payment_method, paid_at, orders(order_type)")
+            .eq("status", "pending_verification")
+            .neq("payment_method", "cash")
+            .order("paid_at", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, to)
+        )
+          .then((data) => ({ data, error: null as unknown }))
+          .catch((error) => ({ data: null as Payment[] | null, error })),
         supabase
           .from("ingredients")
           .select("id, current_quantity, minimum_stock_level")
           .eq("is_active", true),
       ]);
 
-      if (ordersRes.error) {
+      if (ordersOutcome.error) {
         setOrdersFailed(true);
       } else {
         setOrdersFailed(false);
-        setOrders((ordersRes.data || []) as Order[]);
+        setOrders(ordersOutcome.data || []);
       }
 
-      if (paymentsRes.error) {
+      if (paymentsOutcome.error) {
         setPaymentsFailed(true);
       } else {
         setPaymentsFailed(false);
-        setPayments((paymentsRes.data || []) as unknown as Payment[]);
+        setPayments(paymentsOutcome.data || []);
       }
 
       if (ingredientsRes.error) {
@@ -262,8 +296,7 @@ export default function DashboardPage() {
       <div className="space-y-5">
         {/* 4 Large Tinted KPI Tiles (no borders, no icons) */}
         <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-          <KpiTile
-            href="/reports"
+          <SalesTileLink
             label={salesTileLabel}
             value={
               loading

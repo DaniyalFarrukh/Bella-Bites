@@ -137,6 +137,7 @@ export default function DeliveriesPage() {
       ]);
 
       if (oRes.error) throw oRes.error;
+      if (rRes.error) throw rRes.error;
       const loadedOrders = (oRes.data || []) as Order[];
       setOrders(loadedOrders);
       setRiders((rRes.data || []) as Rider[]);
@@ -159,6 +160,8 @@ export default function DeliveriesPage() {
           .select("id, order_id, payment_method, amount, status")
           .in("order_id", orderIds),
       ]);
+      if (aRes.error) throw aRes.error;
+      if (pRes.error) throw pRes.error;
 
       const aMap: Record<string, DeliveryAssignmentInfo> = {};
       for (const a of (aRes.data || []) as DeliveryAssignmentInfo[]) {

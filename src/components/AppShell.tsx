@@ -20,6 +20,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
+  Receipt,
   ScrollText,
   Search,
   Settings,
@@ -91,6 +92,7 @@ const NAV_SECTIONS = [
   {
     label: "Management",
     items: [
+      { href: "/expenses", label: "Expenses", icon: Receipt },
       { href: "/reports", label: "Reports", icon: BarChart3 },
       { href: "/staff", label: "Staff", icon: Users },
       { href: "/settings", label: "Settings", icon: Settings },

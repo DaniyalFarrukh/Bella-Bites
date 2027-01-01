@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronUp, Loader2, Minus, Plus, Printer, Trash2, X } from "lucide-react";
@@ -21,6 +21,7 @@ import {
   type OfflineOrderPayload,
 } from "@/lib/offline/syncQueue";
 import { printOfflineKot } from "@/lib/offline/printKot";
+import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import type {
   Addon,
   Deal,
@@ -42,6 +43,12 @@ interface CartLine {
   quantity: number;
   addons: Array<{ addon: Addon; quantity: number }>;
   specialInstructions: string;
+  dealBundle?: {
+    bundleId: string;
+    componentCount: number;
+    requiredQty: number;
+    savingsPerBundle: number;
+  };
 }
 
 function CreateOrderContent() {
@@ -55,6 +62,8 @@ function CreateOrderContent() {
 
   const [loading, setLoading] = useState(isConfigured);
   const [submitting, setSubmitting] = useState(false);
+  const submitLockRef = useRef(false);
+  const dealCounterRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [lastOfflineOrder, setLastOfflineOrder] = useState<{
@@ -221,6 +230,28 @@ function CreateOrderContent() {
       ? Number(settings?.default_delivery_fee ?? 150)
       : 0;
 
+  const activeDealDiscount = useMemo(() => {
+    const groups = new Map<string, CartLine[]>();
+    for (const line of cart) {
+      if (!line.dealBundle) continue;
+      const arr = groups.get(line.dealBundle.bundleId) || [];
+      arr.push(line);
+      groups.set(line.dealBundle.bundleId, arr);
+    }
+    let totalSavings = 0;
+    for (const lines of groups.values()) {
+      const meta = lines[0]?.dealBundle;
+      if (!meta || lines.length < meta.componentCount) continue;
+      const completedBundles = Math.min(
+        ...lines.map((l) => Math.floor(l.quantity / (l.dealBundle?.requiredQty || 1)))
+      );
+      if (completedBundles > 0) {
+        totalSavings += completedBundles * meta.savingsPerBundle;
+      }
+    }
+    return Math.round(totalSavings * 100) / 100;
+  }, [cart]);
+
   const totals = useMemo(
     () =>
       calculateOrderTotals({
@@ -232,10 +263,10 @@ function CreateOrderContent() {
             quantity: a.quantity,
           })),
         })),
-        discountAmount: Number(discountAmount || 0),
+        discountAmount: Math.round((Number(discountAmount || 0) + activeDealDiscount) * 100) / 100,
         deliveryFee,
       }),
-    [cart, discountAmount, deliveryFee]
+    [cart, discountAmount, activeDealDiscount, deliveryFee]
   );
 
   const totalItemCount = cart.reduce((sum, line) => sum + line.quantity, 0);
@@ -307,6 +338,8 @@ function CreateOrderContent() {
     const dealItems = deal.deal_items || [];
     if (dealItems.length === 0) return;
 
+    dealCounterRef.current += 1;
+    const bundleId = `bundle-${deal.id}-${dealCounterRef.current}`;
     const linesToAdd: CartLine[] = [];
     let totalOrig = 0;
 
@@ -332,14 +365,21 @@ function CreateOrderContent() {
 
     if (linesToAdd.length === 0) return;
 
-    setCart((prev) => [...prev, ...linesToAdd]);
-
-    // Apply deal savings via discountAmount so client totals match server-side create_order_atomic
     const dealSavings = Math.max(0, Math.round((totalOrig - Number(deal.deal_price)) * 100) / 100);
-    if (dealSavings > 0) {
-      setDiscountAmount((prev) => String(Math.round((Number(prev || 0) + dealSavings) * 100) / 100));
-    }
+    const taggedLines = linesToAdd.map((line) => ({
+      ...line,
+      dealBundle:
+        dealSavings > 0
+          ? {
+              bundleId,
+              componentCount: linesToAdd.length,
+              requiredQty: line.quantity,
+              savingsPerBundle: dealSavings,
+            }
+          : undefined,
+    }));
 
+    setCart((prev) => [...prev, ...taggedLines]);
     setNotice(`Added deal "${deal.name}" (${formatPKR(deal.deal_price)}) to order.`);
   };
 
@@ -377,7 +417,28 @@ function CreateOrderContent() {
     );
   };
 
+  const refreshShiftStatus = useCallback(async () => {
+    if (!isConfigured || usingOfflineCache) return;
+    try {
+      const supabase = createClient();
+      const { data: shift, error: sErr } = await supabase
+        .from("staff_shifts")
+        .select("id")
+        .eq("status", "open")
+        .limit(1)
+        .maybeSingle();
+      if (!sErr) setHasOpenShift(Boolean(shift?.id));
+    } catch {
+      // ignore transient network check
+    }
+  }, [isConfigured, usingOfflineCache]);
+
+  useRealtimeRefresh(["staff_shifts"], refreshShiftStatus, {
+    enabled: isConfigured && !usingOfflineCache,
+  });
+
   const submitOrderConfirmed = async (skipDuplicateCheck = false) => {
+    if (submitLockRef.current) return;
     if (!isConfigured) {
       setError("Connect Supabase first to save orders.");
       return;
@@ -404,79 +465,14 @@ function CreateOrderContent() {
       return;
     }
 
-    // Check for recent duplicate order (last 30 minutes, exact same type + target + items)
-    if (
-      !skipDuplicateCheck &&
-      typeof navigator !== "undefined" &&
-      navigator.onLine &&
-      !usingOfflineCache
-    ) {
-      try {
-        const supabase = createClient();
-        const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
-        const { data: recentOrders } = await supabase
-          .from("orders")
-          .select(
-            "id, order_number, order_type, table_id, customer_phone, total_amount, created_at, order_items(menu_item_id, variant_id, quantity)"
-          )
-          .eq("order_type", orderType)
-          .neq("status", "cancelled")
-          .gte("created_at", thirtyMinsAgo)
-          .order("created_at", { ascending: false })
-          .limit(15);
-
-        const buildSig = (
-          items: Array<{ menu_item_id: string; variant_id?: string | null; quantity: number }>
-        ) =>
-          items
-            .map((i) => `${i.menu_item_id}:${i.variant_id || ""}:${i.quantity}`)
-            .sort()
-            .join("|");
-
-        const currentSig = buildSig(
-          cart.map((line) => ({
-            menu_item_id: line.menuItem.id,
-            variant_id: line.variant?.id || null,
-            quantity: line.quantity,
-          }))
-        );
-
-        const normalizedPhone = customerPhone.replace(/\D/g, "");
-        const match = (recentOrders || []).find((ord) => {
-          if (orderType === "dine_in" && ord.table_id !== tableId) return false;
-          if (orderType === "delivery") {
-            const ordPhone = String(ord.customer_phone || "").replace(/\D/g, "");
-            if (normalizedPhone && ordPhone && normalizedPhone !== ordPhone) return false;
-          }
-          const ordItems = (ord.order_items || []) as Array<{
-            menu_item_id: string;
-            variant_id?: string | null;
-            quantity: number;
-          }>;
-          return buildSig(ordItems) === currentSig;
-        });
-
-        if (match) {
-          const minsAgo = Math.max(
-            0,
-            Math.round((Date.now() - new Date(match.created_at).getTime()) / 60000)
-          );
-          setDuplicateWarning({
-            orderNumber: match.order_number,
-            totalAmount: Number(match.total_amount || 0),
-            minutesAgo: minsAgo,
-          });
-          return;
-        }
-      } catch {
-        // Non-blocking duplicate check: continue placing order if lookup fails
-      }
-    }
-
+    // Lock synchronously BEFORE any async await so rapid double-clicks can never clone an order
+    submitLockRef.current = true;
     setSubmitting(true);
     setError(null);
     setNotice(null);
 
+    // Generate ONE stable idempotency ID and payload BEFORE try/catch so a dropped
+    // network response after commit replays the exact same clientOrderId (never duplicates)
     const typePrefix =
       orderType === "dine_in" ? "DI" : orderType === "takeaway" ? "TA" : "DL";
     const clientOrderId =
@@ -489,7 +485,7 @@ function CreateOrderContent() {
     const resolvedCustomerName =
       customerName.trim() || (orderType === "dine_in" ? "Dine-in Guest" : "Walk-in");
 
-    const buildOfflinePayload = () => ({
+    const offlinePayload: OfflineOrderPayload = {
       clientOrderId,
       orderNumber,
       invoiceNumber,
@@ -534,17 +530,22 @@ function CreateOrderContent() {
           })),
         };
       }),
-    });
+    };
 
     const saveLocallyAndReset = () => {
-      const offlinePayload = buildOfflinePayload();
       const selectedTable =
         orderType === "dine_in" && tableId
           ? tables.find((t) => t.id === tableId)
           : null;
       const tableLabel = selectedTable ? `Table ${selectedTable.table_number}` : null;
 
-      enqueueOfflineOrder(offlinePayload);
+      const queued = enqueueOfflineOrder(offlinePayload);
+      if (!queued.ok) {
+        // Storage failed — keep cart intact and do NOT print KOT or report success
+        setError(queued.error);
+        return;
+      }
+
       setLastOfflineOrder({ payload: offlinePayload, tableLabel });
       setCart([]);
       setCustomerName("");
@@ -559,18 +560,86 @@ function CreateOrderContent() {
       setNotice(
         `No internet — saved #${orderNumber} on this device (${formatPKR(totals.totalAmount)}). It will sync automatically when online.`
       );
-      setSubmitting(false);
 
       // Immediately open the thermal-friendly KOT print dialog so kitchen can start cooking
       printOfflineKot(offlinePayload, { tableLabel });
     };
 
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      saveLocallyAndReset();
-      return;
-    }
-
     try {
+      // Check for recent duplicate order (last 30 minutes, exact same type + target + items)
+      if (
+        !skipDuplicateCheck &&
+        typeof navigator !== "undefined" &&
+        navigator.onLine &&
+        !usingOfflineCache
+      ) {
+        try {
+          const supabase = createClient();
+          const thirtyMinsAgo = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+          const { data: recentOrders } = await supabase
+            .from("orders")
+            .select(
+              "id, order_number, order_type, table_id, customer_phone, total_amount, created_at, order_items(menu_item_id, variant_id, quantity)"
+            )
+            .eq("order_type", orderType)
+            .neq("status", "cancelled")
+            .gte("created_at", thirtyMinsAgo)
+            .order("created_at", { ascending: false })
+            .limit(15);
+
+          const buildSig = (
+            items: Array<{ menu_item_id: string; variant_id?: string | null; quantity: number }>
+          ) =>
+            items
+              .map((i) => `${i.menu_item_id}:${i.variant_id || ""}:${i.quantity}`)
+              .sort()
+              .join("|");
+
+          const currentSig = buildSig(
+            cart.map((line) => ({
+              menu_item_id: line.menuItem.id,
+              variant_id: line.variant?.id || null,
+              quantity: line.quantity,
+            }))
+          );
+
+          const normalizedPhone = customerPhone.replace(/\D/g, "");
+          const match = (recentOrders || []).find((ord) => {
+            if (orderType === "dine_in" && ord.table_id !== tableId) return false;
+            if (orderType === "delivery") {
+              const ordPhone = String(ord.customer_phone || "").replace(/\D/g, "");
+              if (normalizedPhone && ordPhone && normalizedPhone !== ordPhone) return false;
+            }
+            const ordItems = (ord.order_items || []) as Array<{
+              menu_item_id: string;
+              variant_id?: string | null;
+              quantity: number;
+            }>;
+            return buildSig(ordItems) === currentSig;
+          });
+
+          if (match) {
+            const minsAgo = Math.max(
+              0,
+              Math.round((Date.now() - new Date(match.created_at).getTime()) / 60000)
+            );
+            setDuplicateWarning({
+              orderNumber: match.order_number,
+              totalAmount: Number(match.total_amount || 0),
+              minutesAgo: minsAgo,
+            });
+            return;
+          }
+        } catch {
+          // Non-blocking duplicate check: continue placing order if lookup fails
+        }
+      }
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        saveLocallyAndReset();
+        return;
+      }
+
       const supabase = createClient();
       const rpcItems = cart.map((line) => ({
         menu_item_id: line.menuItem.id,
@@ -607,11 +676,14 @@ function CreateOrderContent() {
       router.push(`/orders/${orderData.id}`);
     } catch (e) {
       if (isNetworkError(e)) {
+        // Reuse the EXACT same clientOrderId & offlinePayload so replaying after a dropped
+        // response is 100% idempotent on the server and checks storage persistence before clearing cart
         saveLocallyAndReset();
         return;
       }
       setError(getErrorMessage(e, "Could not place order. Please try again."));
     } finally {
+      submitLockRef.current = false;
       setSubmitting(false);
     }
   };

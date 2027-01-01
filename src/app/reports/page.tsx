@@ -8,6 +8,7 @@ import { ErrorBanner, LoadingState, TableScroll } from "@/components/ui/DataTabl
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { getErrorMessage } from "@/lib/supabase/errors";
+import { fetchAllRows } from "@/lib/supabase/pagination";
 import { formatPKR } from "@/lib/domain/calculations";
 import { buildCsvContent, downloadCsvFile, getKarachiDateKey } from "@/lib/domain/workflows";
 import { INVENTORY_ENABLED } from "@/lib/features";
@@ -47,40 +48,75 @@ export default function ReportsPage() {
         sinceIso = new Date(now.getTime() - 30 * 86400000).toISOString();
       }
 
-      let oQuery = supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(1000);
-      let oiQuery = supabase.from("order_items").select("order_id, item_name_snapshot, quantity, line_subtotal").neq("kitchen_status", "cancelled").limit(2000);
-      let pQuery = supabase.from("payments").select("*, orders(order_number)").order("paid_at", { ascending: false }).limit(1000);
-      let rQuery = supabase.from("refunds").select("amount, refund_method, processed_at").order("processed_at", { ascending: false }).limit(1000);
-      let sQuery = supabase.from("rider_settlements").select("*, riders(full_name)").order("created_at", { ascending: false }).limit(1000);
-
-      if (sinceIso) {
-        oQuery = oQuery.gte("created_at", sinceIso);
-        oiQuery = oiQuery.gte("created_at", sinceIso);
-        pQuery = pQuery.gte("paid_at", sinceIso);
-        rQuery = rQuery.gte("processed_at", sinceIso);
-        sQuery = sQuery.gte("created_at", sinceIso);
-      }
-
-      const [oRes, oiRes, pRes, rRes, iRes, sRes] = await Promise.all([
-        oQuery,
-        oiQuery,
-        pQuery,
-        rQuery,
-        supabase.from("ingredients").select("*").order("name"),
-        sQuery,
-      ]);
-      if (oRes.error) throw oRes.error;
-      if (oiRes.error) throw oiRes.error;
-      if (pRes.error) throw pRes.error;
-      if (rRes.error) throw rRes.error;
+      const [ordersAll, orderItemsAll, paymentsAll, refundsAll, iRes, settlementsAll] =
+        await Promise.all([
+          fetchAllRows<Order>((from, to) => {
+            let q = supabase
+              .from("orders")
+              .select("*")
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(from, to);
+            if (sinceIso) q = q.gte("created_at", sinceIso);
+            return q;
+          }),
+          fetchAllRows<{
+            order_id: string;
+            item_name_snapshot: string;
+            quantity: number;
+            line_subtotal: number;
+          }>((from, to) => {
+            let q = supabase
+              .from("order_items")
+              .select("order_id, item_name_snapshot, quantity, line_subtotal")
+              .neq("kitchen_status", "cancelled")
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(from, to);
+            if (sinceIso) q = q.gte("created_at", sinceIso);
+            return q;
+          }),
+          fetchAllRows<Payment>((from, to) => {
+            let q = supabase
+              .from("payments")
+              .select("*, orders(order_number)")
+              .order("paid_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(from, to);
+            if (sinceIso) q = q.gte("paid_at", sinceIso);
+            return q;
+          }),
+          fetchAllRows<{ amount: number; refund_method: string; processed_at: string }>(
+            (from, to) => {
+              let q = supabase
+                .from("refunds")
+                .select("amount, refund_method, processed_at")
+                .order("processed_at", { ascending: false })
+                .order("id", { ascending: false })
+                .range(from, to);
+              if (sinceIso) q = q.gte("processed_at", sinceIso);
+              return q;
+            }
+          ),
+          supabase.from("ingredients").select("*").order("name"),
+          fetchAllRows<RiderSettlement>((from, to) => {
+            let q = supabase
+              .from("rider_settlements")
+              .select("*, riders(full_name)")
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(from, to);
+            if (sinceIso) q = q.gte("created_at", sinceIso);
+            return q;
+          }),
+        ]);
       if (iRes.error) throw iRes.error;
-      if (sRes.error) throw sRes.error;
-      setOrders((oRes.data || []) as Order[]);
-      setOrderItems((oiRes.data || []) as Array<{ item_name_snapshot: string; quantity: number; line_subtotal: number; order_id: string }>);
-      setPayments((pRes.data || []) as Payment[]);
-      setRefunds((rRes.data || []) as Array<{ amount: number; refund_method: string; processed_at: string }>);
+      setOrders(ordersAll);
+      setOrderItems(orderItemsAll);
+      setPayments(paymentsAll);
+      setRefunds(refundsAll);
       setIngredients((iRes.data || []) as Ingredient[]);
-      setSettlements((sRes.data || []) as RiderSettlement[]);
+      setSettlements(settlementsAll);
     } catch (e) {
       setError(getErrorMessage(e, "Failed to load reports"));
     } finally {
@@ -139,7 +175,8 @@ export default function ReportsPage() {
     .filter((p) => p.status === "pending_verification" && p.payment_method !== "cash")
     .reduce((s, p) => s + Number(p.amount), 0);
   const totalVerifiedReceived = payments.filter((p) => p.status === "verified").reduce((s, p) => s + Number(p.amount), 0);
-  const netVerifiedSales = Math.max(0, totalVerifiedReceived - totalRefunds);
+  // Preserve negative net receipts in refund-heavy periods instead of flooring at 0
+  const netVerifiedSales = Math.round((totalVerifiedReceived - totalRefunds) * 100) / 100;
   const getOrderNetPaid = (o: Order) =>
     Math.max(0, Number(o.paid_amount || 0) - Number(o.refunded_amount || 0));
 

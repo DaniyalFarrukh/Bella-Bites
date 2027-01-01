@@ -446,3 +446,12 @@ export interface Purchase {
   created_at: string;
   suppliers?: { name: string } | null;
 }
+
+export interface Expense {
+  id: string;
+  reason: string;
+  amount: number;
+  expense_date: string;
+  created_by: string | null;
+  created_at: string;
+}

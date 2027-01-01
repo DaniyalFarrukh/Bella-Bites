@@ -25,15 +25,34 @@ export default function SettingsPage() {
     jazzcash_account_number: "0329-8698197",
     allow_negative_stock: false,
   });
+  const [loadedFromDb, setLoadedFromDb] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmNegOpen, setConfirmNegOpen] = useState(false);
 
   const loadSettings = useCallback(async () => {
     if (!isConfigured) return;
-    const supabase = createClient();
-    const { data } = await supabase.from("restaurant_settings").select("*").eq("id", 1).maybeSingle();
-    if (data) setForm(data as RestaurantSettings);
+    try {
+      setError(null);
+      const supabase = createClient();
+      const { data, error: loadErr } = await supabase
+        .from("restaurant_settings")
+        .select("*")
+        .eq("id", 1)
+        .maybeSingle();
+      if (loadErr) throw loadErr;
+      if (!data) {
+        setLoadedFromDb(false);
+        setError("Restaurant settings record was not found. Reload or contact support before saving.");
+        return;
+      }
+      setForm(data as RestaurantSettings);
+      setLoadedFromDb(true);
+    } catch (e) {
+      setLoadedFromDb(false);
+      setError(getErrorMessage(e, "Could not load current settings. Saving is disabled until settings load."));
+    }
   }, [isConfigured]);
 
   useEffect(() => {
@@ -46,11 +65,16 @@ export default function SettingsPage() {
       setError("Connect Supabase first to save settings.");
       return;
     }
+    if (!loadedFromDb) {
+      setError("Current settings have not loaded yet. Reload before saving to avoid overwriting saved values.");
+      return;
+    }
+    setSaving(true);
     try {
       setError(null);
       setNotice(null);
       const supabase = createClient();
-      const { error: err } = await supabase
+      const { data: updated, error: err } = await supabase
         .from("restaurant_settings")
         .update({
           restaurant_name: form.restaurant_name,
@@ -67,11 +91,19 @@ export default function SettingsPage() {
           jazzcash_account_number: form.jazzcash_account_number,
           allow_negative_stock: Boolean(form.allow_negative_stock),
         })
-        .eq("id", 1);
+        .eq("id", 1)
+        .select("*")
+        .maybeSingle();
       if (err) throw err;
+      if (!updated) {
+        throw new Error("Settings row was not updated (Admin role required).");
+      }
+      setForm(updated as RestaurantSettings);
       setNotice("Bella Bite settings updated.");
     } catch (e) {
       setError(getErrorMessage(e, "Failed to save settings (Admin role required)"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -132,8 +164,12 @@ export default function SettingsPage() {
             />
             Allow negative stock deduction (not recommended — keep unchecked to block shortages)
           </label>
-          <button type="submit" className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white">
-            <Save className="h-4 w-4" /> Save Settings
+          <button
+            type="submit"
+            disabled={!loadedFromDb || saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Save className="h-4 w-4" /> {saving ? "Saving..." : "Save Settings"}
           </button>
         </form>
 
