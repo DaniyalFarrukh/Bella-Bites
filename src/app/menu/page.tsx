@@ -236,7 +236,11 @@ export default function MenuPage() {
         .from("menu_items")
         .update({ image_url: pub.publicUrl })
         .eq("id", item.id);
-      if (dbErr) throw dbErr;
+      if (dbErr) {
+        // Clean up newly uploaded storage object so failed DB writes never leave orphan files
+        await supabase.storage.from("menu-images").remove([filePath]).catch(() => undefined);
+        throw dbErr;
+      }
       if (oldPath && oldPath !== filePath) {
         await supabase.storage.from("menu-images").remove([oldPath]);
       }
@@ -310,32 +314,16 @@ export default function MenuPage() {
       setError(null);
       setNotice(null);
       const supabase = createClient();
-      const originalPrice = dealLines.reduce((sum, line) => {
-        const mi = items.find((i) => i.id === line.menu_item_id);
-        return sum + Number(mi?.base_price || 0) * line.quantity;
-      }, 0);
-      const { data: dealRow, error: dErr } = await supabase
-        .from("deals")
-        .insert({
-          name: dealName.trim(),
-          description: dealDesc.trim() || null,
-          deal_price: Number(dealPrice),
-          original_price: originalPrice,
-          is_available: true,
-          is_active: true,
-        })
-        .select("*")
-        .single();
-      if (dErr) throw dErr;
-
-      const { error: diErr } = await supabase.from("deal_items").insert(
-        dealLines.map((l) => ({
-          deal_id: dealRow.id,
+      const { error: dErr } = await supabase.rpc("create_deal_atomic", {
+        p_name: dealName.trim(),
+        p_description: dealDesc.trim() || null,
+        p_deal_price: Number(dealPrice),
+        p_items: dealLines.map((l) => ({
           menu_item_id: l.menu_item_id,
           quantity: l.quantity,
-        }))
-      );
-      if (diErr) throw diErr;
+        })),
+      });
+      if (dErr) throw dErr;
 
       setDealOpen(false);
       setDealName("");

@@ -423,18 +423,10 @@ export default function DeliveriesPage() {
     setNotice(null);
     try {
       const supabase = createClient();
-      const { error: err } = await supabase
-        .from("orders")
-        .update({ delivery_status: status, dispatched_at: new Date().toISOString() })
-        .eq("id", order.id);
+      const { error: err } = await supabase.rpc("dispatch_order_atomic", {
+        p_order_id: order.id,
+      });
       if (err) throw err;
-      if (status === "dispatched" && order.rider_id) {
-        const { error: rErr } = await supabase.rpc("set_rider_availability_atomic", {
-          p_rider_id: order.rider_id,
-          p_availability: "busy",
-        });
-        if (rErr) throw rErr;
-      }
       setNotice(message);
       await loadData();
     } catch (e) {

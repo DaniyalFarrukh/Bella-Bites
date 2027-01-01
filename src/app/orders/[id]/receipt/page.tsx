@@ -16,6 +16,7 @@ function ReceiptContent() {
   const [items, setItems] = useState<OrderItem[]>([]);
   const [settings, setSettings] = useState<RestaurantSettings | null>(null);
   const [paperSize, setPaperSize] = useState<"80mm" | "58mm">("80mm");
+  const [printNotice, setPrintNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -63,13 +64,16 @@ function ReceiptContent() {
   }, [orderId]);
 
   const handlePrint = async () => {
+    setPrintNotice(null);
     // Reprint ONLY increments reprint_count atomically — never creates a duplicate order or payment!
     if (order) {
       const supabase = createClient();
-      const { data: newCount } = await supabase.rpc("increment_receipt_reprint", {
+      const { data: newCount, error: rpErr } = await supabase.rpc("increment_receipt_reprint", {
         p_order_id: order.id,
       });
-      if (typeof newCount === "number") {
+      if (rpErr) {
+        setPrintNotice("Printed locally — could not update reprint counter on server.");
+      } else if (typeof newCount === "number") {
         setOrder({ ...order, reprint_count: newCount });
       }
     }
@@ -140,6 +144,11 @@ function ReceiptContent() {
           <Printer className="h-3.5 w-3.5" /> Print
         </button>
       </div>
+      {printNotice && (
+        <div className="no-print mx-auto mb-3 max-w-[340px] rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] font-medium text-amber-800">
+          {printNotice}
+        </div>
+      )}
 
       {/* Exact thermal roll receipt layout (80mm standard counter / 58mm compact) */}
       <div

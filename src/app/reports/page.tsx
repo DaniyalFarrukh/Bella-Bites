@@ -83,7 +83,10 @@ export default function ReportsPage() {
               .order("paid_at", { ascending: false })
               .order("id", { ascending: false })
               .range(from, to);
-            if (sinceIso) q = q.gte("paid_at", sinceIso);
+            // Match shift reconciliation: verified payments use verified_at, unverified use paid_at
+            if (sinceIso) {
+              q = q.or(`verified_at.gte.${sinceIso},and(verified_at.is.null,paid_at.gte.${sinceIso})`);
+            }
             return q;
           }),
           fetchAllRows<{ amount: number; refund_method: string; processed_at: string }>(
@@ -193,8 +196,8 @@ export default function ReportsPage() {
       downloadCsvFile(
         "bella-bites-payments-report.csv",
         buildCsvContent(
-          ["Date", "Order #", "Method", "Reference", "Amount", "Status"],
-          payments.map((p) => [p.paid_at, p.orders?.order_number || "", p.payment_method, p.transaction_reference || "", p.amount, p.status])
+          ["Paid At", "Verified At", "Order #", "Method", "Reference", "Amount", "Status"],
+          payments.map((p) => [p.paid_at, p.verified_at || "", p.orders?.order_number || "", p.payment_method, p.transaction_reference || "", p.amount, p.status])
         )
       );
     } else if (tab === "inventory") {

@@ -322,6 +322,16 @@ export function printOfflineKot(
         }`
       : "";
 
+  let rollWidth: "80mm" | "58mm" = "80mm";
+  try {
+    const saved = window.localStorage.getItem("bb_receipt_paper_size");
+    if (saved === "58mm" || saved === "80mm") rollWidth = saved;
+  } catch {
+    // ignore storage errors
+  }
+  const safeWidth = rollWidth === "58mm" ? "48mm" : "72mm";
+  const pad = rollWidth === "58mm" ? "2mm" : "3mm";
+
   const html = `<!doctype html>
 <html>
   <head>
@@ -338,11 +348,11 @@ export function printOfflineKot(
         background: #fff;
       }
       body {
-        padding: 3mm;
+        padding: ${pad};
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         color: #000;
-        width: 72mm;
-        max-width: 72mm;
+        width: ${safeWidth};
+        max-width: ${safeWidth};
         font-size: 11px;
         line-height: 1.3;
       }
@@ -479,38 +489,49 @@ export function printOfflineKot(
 
   const iframe = document.createElement("iframe");
   iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
+  iframe.style.left = "-9999px";
+  iframe.style.top = "0";
+  iframe.style.width = safeWidth;
+  iframe.style.height = "1px";
   iframe.style.border = "0";
+  iframe.style.opacity = "0";
+  iframe.style.pointerEvents = "none";
   iframe.setAttribute("aria-hidden", "true");
 
-  document.body.appendChild(iframe);
-
+  let printed = false;
+  let removed = false;
   const cleanup = () => {
+    if (removed) return;
+    removed = true;
     window.setTimeout(() => {
       iframe.remove();
-    }, 1000);
+    }, 60000);
   };
 
-  iframe.onload = () => {
+  const triggerPrint = () => {
+    if (printed) return;
+    printed = true;
+    const win = iframe.contentWindow;
+    if (!win) {
+      cleanup();
+      return;
+    }
     try {
-      iframe.contentWindow?.focus();
-      iframe.contentWindow?.print();
+      win.addEventListener("afterprint", cleanup, { once: true });
+      win.focus();
+      win.print();
+    } catch {
+      // ignore print errors
     } finally {
       cleanup();
     }
   };
 
-  const doc = iframe.contentDocument || iframe.contentWindow?.document;
-  if (!doc) {
-    cleanup();
-    return false;
-  }
-
-  doc.open();
-  doc.write(html);
-  doc.close();
+  iframe.onload = () => {
+    window.setTimeout(triggerPrint, 80);
+  };
+  iframe.srcdoc = html;
+  document.body.appendChild(iframe);
+  window.setTimeout(triggerPrint, 500);
   return true;
 }
