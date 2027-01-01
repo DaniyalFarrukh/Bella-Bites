@@ -1,9 +1,9 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
-import { ArrowLeft, CreditCard, Plus, Printer, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeft, ChefHat, CreditCard, Plus, Printer, RotateCcw, XCircle } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { StatusBadge } from "@/components/StatusBadge";
 import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableStates";
@@ -13,6 +13,7 @@ import { formatPKR } from "@/lib/domain/calculations";
 import { INVENTORY_ENABLED } from "@/lib/features";
 import { canTransitionOrderStatus } from "@/lib/domain/workflows";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
+import { printKitchenKotSlip } from "@/lib/offline/printKot";
 import type {
   Addon,
   MenuItem,
@@ -29,6 +30,8 @@ function OrderDetailsContent() {
   const searchParams = useSearchParams();
   const orderId = String(params.id);
   const autoOpenPay = searchParams.get("pay") === "1";
+  const shouldAutoPrintKot = searchParams.get("printKot") === "1";
+  const autoPrintedKotRef = useRef(false);
 
   const [order, setOrder] = useState<Order | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
@@ -129,6 +132,51 @@ function OrderDetailsContent() {
   useRealtimeRefresh(["orders", "order_items", "payments", "refunds"], loadOrder, {
     enabled: Boolean(orderId),
   });
+
+  const handlePrintKot = useCallback(() => {
+    if (!order || items.length === 0) return;
+    const tableLabel = order.restaurant_tables?.table_number
+      ? `Table ${order.restaurant_tables.table_number}`
+      : null;
+    printKitchenKotSlip({
+      orderNumber: order.order_number,
+      orderType: order.order_type,
+      tableLabel,
+      createdAt: order.created_at,
+      specialInstructions: order.special_instructions,
+      customerName: order.customer_name,
+      customerPhone: order.customer_phone,
+      deliveryAddress: order.delivery_address,
+      items: items
+        .filter((it) => it.kitchen_status !== "cancelled")
+        .map((it) => ({
+          quantity: it.quantity,
+          itemName: it.item_name_snapshot,
+          variantName: it.variant_name_snapshot,
+          specialInstructions: it.special_instructions,
+          addons: (it.order_item_addons || []).map((a) => ({
+            quantity: a.quantity,
+            addonName: a.addon_name_snapshot,
+          })),
+        })),
+    });
+  }, [order, items]);
+
+  useEffect(() => {
+    if (!shouldAutoPrintKot || autoPrintedKotRef.current || loading || !order || items.length === 0) {
+      return;
+    }
+    autoPrintedKotRef.current = true;
+    // Strip ?printKot=1 from URL so refreshing this page never re-prints automatically
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("printKot");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    } catch {
+      // ignore URL cleanup error
+    }
+    handlePrintKot();
+  }, [shouldAutoPrintKot, loading, order, items, handlePrintKot]);
 
   const updateOrderStatus = async (next: OrderStatus) => {
     if (!order || !canTransitionOrderStatus(order.status, next) || next === "cancelled") return;
@@ -379,6 +427,13 @@ function OrderDetailsContent() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Orders
           </Link>
+          <button
+            type="button"
+            onClick={handlePrintKot}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
+          >
+            <ChefHat className="h-3.5 w-3.5 text-ink-secondary" /> Print KOT
+          </button>
           <Link
             href={`/orders/${order.id}/receipt`}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"

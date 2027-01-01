@@ -45,6 +45,185 @@ export interface PrintKotOptions {
  * Kitchen Order Ticket directly from local order data with zero network calls.
  * Uses a hidden iframe so it works offline without popup blockers.
  */
+export interface KitchenKotSlipData {
+  orderNumber: string;
+  orderType: OfflineOrderPayload["orderType"];
+  tableLabel?: string | null;
+  createdAt?: string | null;
+  specialInstructions?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  deliveryAddress?: string | null;
+  items: Array<{
+    quantity: number;
+    itemName: string;
+    variantName?: string | null;
+    addons?: Array<{ quantity: number; addonName: string }>;
+    specialInstructions?: string | null;
+  }>;
+}
+
+/**
+ * Prints the clean thermal Kitchen Order Ticket (BELLA BITE — KOT) matching
+ * the Kitchen board slip format, locked to safe printable widths (72mm on 80mm
+ * roll, 48mm on 58mm roll) with @page { margin: 0; } to prevent shrink-to-fit.
+ */
+export function printKitchenKotSlip(data: KitchenKotSlipData): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
+
+  let rollWidth: "80mm" | "58mm" = "80mm";
+  try {
+    const saved = window.localStorage.getItem("bb_receipt_width");
+    if (saved === "58mm") rollWidth = "58mm";
+  } catch {
+    // ignore storage errors
+  }
+  const safeWidth = rollWidth === "58mm" ? "48mm" : "72mm";
+
+  const timeText = new Date(data.createdAt || Date.now()).toLocaleTimeString("en-PK", {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+
+  const targetLabel =
+    data.orderType === "dine_in"
+      ? data.tableLabel
+        ? `Dine-in · ${data.tableLabel}`
+        : "Dine-in"
+      : data.orderType === "delivery"
+        ? "Delivery"
+        : "Takeaway";
+
+  const itemRows = data.items
+    .map((item) => {
+      const variantHtml = item.variantName
+        ? `<div class="sub">${escapeHtml(item.variantName)}</div>`
+        : "";
+      const addonsHtml =
+        item.addons && item.addons.length > 0
+          ? `<div class="sub">+ ${item.addons
+              .map((a) => escapeHtml(`${a.quantity}x ${a.addonName}`))
+              .join(", ")}</div>`
+          : "";
+      const noteHtml = item.specialInstructions
+        ? `<div class="note">NOTE: ${escapeHtml(item.specialInstructions)}</div>`
+        : "";
+
+      return `
+        <div class="item">
+          <div class="item-main"><strong>${item.quantity}x</strong> ${escapeHtml(item.itemName)}</div>
+          ${variantHtml}
+          ${addonsHtml}
+          ${noteHtml}
+        </div>
+      `;
+    })
+    .join("");
+
+  const orderNoteHtml = data.specialInstructions
+    ? `<div class="order-note"><strong>NOTE:</strong> ${escapeHtml(data.specialInstructions)}</div>`
+    : "";
+
+  const deliveryHtml =
+    data.orderType === "delivery" && (data.customerName || data.customerPhone || data.deliveryAddress)
+      ? `<div class="divider"></div>
+         <div class="meta">
+           ${data.customerName ? `<div>${escapeHtml(data.customerName)}</div>` : ""}
+           ${data.customerPhone ? `<div>${escapeHtml(data.customerPhone)}</div>` : ""}
+           ${data.deliveryAddress ? `<div>${escapeHtml(data.deliveryAddress)}</div>` : ""}
+         </div>`
+      : "";
+
+  const html = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>KOT #${escapeHtml(data.orderNumber)}</title>
+    <style>
+      @page { margin: 0; }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: auto;
+        min-height: 0;
+        background: #fff;
+      }
+      body {
+        width: ${safeWidth};
+        max-width: ${safeWidth};
+        padding: 3mm 2mm;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        color: #000;
+        font-size: 11px;
+        line-height: 1.35;
+      }
+      .center { text-align: center; }
+      .title { font-size: 13px; font-weight: 800; letter-spacing: 0.03em; }
+      .target { font-size: 11px; margin-top: 2px; }
+      .meta-top { font-size: 10px; color: #333; margin-top: 2px; }
+      .divider { border-top: 1px dashed #000; margin: 6px 0; }
+      .item { padding: 3px 0; }
+      .item-main { font-size: 12px; }
+      .sub { margin-left: 16px; font-size: 10px; }
+      .note { margin-left: 16px; font-size: 10px; font-weight: 700; }
+      .order-note { margin-top: 6px; padding: 4px; border: 1px solid #000; font-size: 10px; }
+      .meta { font-size: 10px; }
+    </style>
+  </head>
+  <body>
+    <div class="center">
+      <div class="title">BELLA BITE — KOT</div>
+      <div class="target">${escapeHtml(targetLabel)}</div>
+      <div class="meta-top">#${escapeHtml(data.orderNumber)} · ${escapeHtml(timeText)}</div>
+    </div>
+    <div class="divider"></div>
+    <div>${itemRows}</div>
+    ${orderNoteHtml}
+    ${deliveryHtml}
+  </body>
+</html>`;
+
+  const iframe = document.createElement("iframe");
+  iframe.style.position = "fixed";
+  iframe.style.right = "0";
+  iframe.style.bottom = "0";
+  iframe.style.width = "0";
+  iframe.style.height = "0";
+  iframe.style.border = "0";
+  iframe.setAttribute("aria-hidden", "true");
+  document.body.appendChild(iframe);
+
+  const cleanup = () => {
+    window.setTimeout(() => {
+      iframe.remove();
+    }, 1000);
+  };
+
+  iframe.onload = () => {
+    try {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+    } finally {
+      cleanup();
+    }
+  };
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (!doc) {
+    cleanup();
+    return false;
+  }
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+  return true;
+}
+
 export function printOfflineKot(
   payload: OfflineOrderPayload,
   options?: PrintKotOptions

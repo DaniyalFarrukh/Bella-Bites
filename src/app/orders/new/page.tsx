@@ -62,8 +62,27 @@ function CreateOrderContent() {
 
   const [loading, setLoading] = useState(isConfigured);
   const [submitting, setSubmitting] = useState(false);
+  const [autoPrintKot, setAutoPrintKot] = useState(true);
   const submitLockRef = useRef(false);
   const dealCounterRef = useRef(0);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("bb_auto_print_kot");
+      if (saved === "0") setAutoPrintKot(false);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleAutoPrintKot = (next: boolean) => {
+    setAutoPrintKot(next);
+    try {
+      window.localStorage.setItem("bb_auto_print_kot", next ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  };
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [lastOfflineOrder, setLastOfflineOrder] = useState<{
@@ -673,7 +692,9 @@ function CreateOrderContent() {
       if (orderErr) throw orderErr;
 
       setMobileCartOpen(false);
-      router.push(`/orders/${orderData.id}`);
+      router.push(
+        autoPrintKot ? `/orders/${orderData.id}?printKot=1` : `/orders/${orderData.id}`
+      );
     } catch (e) {
       if (isNetworkError(e)) {
         // Reuse the EXACT same clientOrderId & offlinePayload so replaying after a dropped
@@ -1148,6 +1169,16 @@ function CreateOrderContent() {
             <span className="tabular-nums">{formatPKR(totals.totalAmount)}</span>
           </div>
         </div>
+
+        <label className="mb-2 flex cursor-pointer items-center justify-between rounded-lg border border-black/[0.08] bg-subtle/60 px-3 py-2 text-[12px] font-medium text-foreground">
+          <span>Auto-print kitchen KOT slip on order</span>
+          <input
+            type="checkbox"
+            checked={autoPrintKot}
+            onChange={(e) => toggleAutoPrintKot(e.target.checked)}
+            className="h-4 w-4 accent-brand"
+          />
+        </label>
 
         <div>
           <button
