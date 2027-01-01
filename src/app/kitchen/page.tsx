@@ -10,6 +10,7 @@ import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import { INVENTORY_ENABLED } from "@/lib/features";
+import { printKitchenKotSlip } from "@/lib/offline/printKot";
 import type { Order, OrderItem } from "@/types/database";
 
 type KitchenOrder = Order & { order_items?: OrderItem[] };
@@ -43,15 +44,6 @@ function formatElapsed(minutes: number): string {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function getItemStation(item: OrderItem): string {
   const mi = (item as unknown as { menu_items?: { kitchen_station?: string } | null }).menu_items;
   return mi?.kitchen_station || "fast_food";
@@ -78,93 +70,33 @@ export default function KitchenPage() {
       stationFilter === "all"
         ? order.order_items || []
         : (order.order_items || []).filter((i) => getItemStation(i) === stationFilter);
-    const rows = itemsToPrint
-      .map((i) => {
-        const variant = i.variant_name_snapshot
-          ? ` (${escapeHtml(formatVariantLabel(i.variant_name_snapshot))})`
-          : "";
-        const addons = (i.order_item_addons || [])
-          .map(
-            (a) =>
-              `<div style="padding-left:14px;font-size:12px;">+ ${Number(a.quantity)}x ${escapeHtml(a.addon_name_snapshot)}</div>`
-          )
-          .join("");
-        const itemNote = i.special_instructions
-          ? `<div style="padding-left:14px;font-size:12px;font-weight:bold;">Note: ${escapeHtml(i.special_instructions)}</div>`
-          : "";
-        return `<div style="margin:6px 0;font-size:14px;"><strong>${Number(i.quantity)}x</strong> ${escapeHtml(i.item_name_snapshot)}${variant}${addons}${itemNote}</div>`;
-      })
-      .join("");
-
-    const html = `<!doctype html>
-      <html>
-        <head>
-          <meta charset="utf-8" />
-          <title>KOT #${escapeHtml(order.order_number)}</title>
-          <style>
-            @page { margin: 0; }
-            * { box-sizing: border-box; }
-            html, body {
-              margin: 0;
-              padding: 0;
-              height: auto;
-              min-height: 0;
-              background: #fff;
-            }
-            body {
-              padding: 3mm;
-              font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-              color: #000;
-              width: 72mm;
-              max-width: 72mm;
-              font-size: 11px;
-              line-height: 1.3;
-            }
-          </style>
-        </head>
-        <body>
-          <div style="text-align:center;border-bottom:1px dashed #000;padding-bottom:8px;">
-            <div style="font-size:15px;font-weight:bold;">BELLA BITE — KOT</div>
-            <div style="margin:6px 0;padding:5px 8px;background:#000;color:#fff;font-size:16px;font-weight:bold;">${escapeHtml(getOrderTitle(order))}</div>
-            <div>#${escapeHtml(order.order_number)} · ${escapeHtml(new Date(order.created_at).toLocaleTimeString("en-PK"))}</div>
-          </div>
-          <div style="padding:8px 0;">${rows}</div>
-          ${order.special_instructions ? `<div style="border-top:1px dashed #000;padding-top:6px;"><strong>Note:</strong> ${escapeHtml(order.special_instructions)}</div>` : ""}
-        </body>
-      </html>`;
-
-    const iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.right = "0";
-    iframe.style.bottom = "0";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
-    iframe.setAttribute("aria-hidden", "true");
-    document.body.appendChild(iframe);
-
-    const cleanup = () => {
-      window.setTimeout(() => iframe.remove(), 1000);
-    };
-
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      } finally {
-        cleanup();
-      }
-    };
-
-    const doc = iframe.contentDocument || iframe.contentWindow?.document;
-    if (!doc) {
-      cleanup();
+    const tableLabel =
+      order.order_type === "dine_in" && order.restaurant_tables?.table_number
+        ? `Table ${order.restaurant_tables.table_number}`
+        : null;
+    const ok = printKitchenKotSlip({
+      orderNumber: order.order_number,
+      orderType: order.order_type,
+      tableLabel,
+      createdAt: order.created_at,
+      specialInstructions: order.special_instructions,
+      customerName: order.customer_name,
+      customerPhone: order.customer_phone,
+      deliveryAddress: order.delivery_address,
+      items: itemsToPrint.map((i) => ({
+        quantity: Number(i.quantity),
+        itemName: i.item_name_snapshot,
+        variantName: i.variant_name_snapshot ? formatVariantLabel(i.variant_name_snapshot) : null,
+        specialInstructions: i.special_instructions,
+        addons: (i.order_item_addons || []).map((a) => ({
+          quantity: Number(a.quantity),
+          addonName: a.addon_name_snapshot,
+        })),
+      })),
+    });
+    if (!ok) {
       setError("Could not open print preview for this ticket.");
-      return;
     }
-    doc.open();
-    doc.write(html);
-    doc.close();
   };
 
   const dismissReadyOrder = async (order: KitchenOrder) => {
