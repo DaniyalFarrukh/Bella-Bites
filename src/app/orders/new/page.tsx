@@ -692,9 +692,14 @@ function CreateOrderContent() {
       if (orderErr) throw orderErr;
 
       setMobileCartOpen(false);
-      router.push(
-        autoPrintKot ? `/orders/${orderData.id}?printKot=1` : `/orders/${orderData.id}`
-      );
+      if (autoPrintKot) {
+        try {
+          window.sessionStorage.setItem("bb_autoprint_kot_order_id", String(orderData.id));
+        } catch {
+          // ignore storage errors
+        }
+      }
+      router.push(`/orders/${orderData.id}`);
     } catch (e) {
       if (isNetworkError(e)) {
         // Reuse the EXACT same clientOrderId & offlinePayload so replaying after a dropped

@@ -30,7 +30,6 @@ function OrderDetailsContent() {
   const searchParams = useSearchParams();
   const orderId = String(params.id);
   const autoOpenPay = searchParams.get("pay") === "1";
-  const shouldAutoPrintKot = searchParams.get("printKot") === "1";
   const autoPrintedKotRef = useRef(false);
 
   const [order, setOrder] = useState<Order | null>(null);
@@ -163,20 +162,28 @@ function OrderDetailsContent() {
   }, [order, items]);
 
   useEffect(() => {
-    if (!shouldAutoPrintKot || autoPrintedKotRef.current || loading || !order || items.length === 0) {
+    if (autoPrintedKotRef.current || loading || !order || items.length === 0) {
       return;
     }
-    autoPrintedKotRef.current = true;
-    // Strip ?printKot=1 from URL so refreshing this page never re-prints automatically
+    let pendingOrderId: string | null = null;
     try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("printKot");
-      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      pendingOrderId = window.sessionStorage.getItem("bb_autoprint_kot_order_id");
     } catch {
-      // ignore URL cleanup error
+      pendingOrderId = null;
     }
-    handlePrintKot();
-  }, [shouldAutoPrintKot, loading, order, items, handlePrintKot]);
+    if (pendingOrderId !== order.id) return;
+
+    autoPrintedKotRef.current = true;
+    try {
+      window.sessionStorage.removeItem("bb_autoprint_kot_order_id");
+    } catch {
+      // ignore storage errors
+    }
+    setNotice(`Order #${order.order_number} placed — sending KOT slip to printer...`);
+    window.setTimeout(() => {
+      handlePrintKot();
+    }, 150);
+  }, [loading, order, items, handlePrintKot]);
 
   const updateOrderStatus = async (next: OrderStatus) => {
     if (!order || !canTransitionOrderStatus(order.status, next) || next === "cancelled") return;
