@@ -45,6 +45,7 @@ import {
   getRoleDisplayLabel,
   isStaffRole,
 } from "@/lib/auth/permissions";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import type { Profile, StaffRole } from "@/types/database";
 
 const NAV_SECTIONS = [
@@ -69,14 +70,22 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    label: "Stock & catalog",
+    label: INVENTORY_ENABLED ? "Stock & catalog" : "Catalog",
     items: [
-      { href: "/inventory", label: "Inventory", icon: Package },
-      { href: "/inventory/wastage", label: "Wastage", icon: Trash2 },
-      { href: "/recipes", label: "Recipes", icon: BookOpen },
+      ...(INVENTORY_ENABLED
+        ? [
+            { href: "/inventory", label: "Inventory", icon: Package },
+            { href: "/inventory/wastage", label: "Wastage", icon: Trash2 },
+            { href: "/recipes", label: "Recipes", icon: BookOpen },
+          ]
+        : []),
       { href: "/menu", label: "Menu", icon: ScrollText },
-      { href: "/purchases", label: "Purchases", icon: ShoppingCart },
-      { href: "/suppliers", label: "Suppliers", icon: Store },
+      ...(INVENTORY_ENABLED
+        ? [
+            { href: "/purchases", label: "Purchases", icon: ShoppingCart },
+            { href: "/suppliers", label: "Suppliers", icon: Store },
+          ]
+        : []),
     ],
   },
   {

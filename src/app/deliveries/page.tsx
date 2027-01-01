@@ -69,6 +69,7 @@ function getAccountName(method: string | null | undefined): string {
   if (method === "easypaisa") return "Easypaisa";
   if (method === "jazzcash") return "JazzCash";
   if (method === "bank_transfer") return "bank";
+  if (method === "card") return "Card";
   return "online";
 }
 
@@ -96,7 +97,9 @@ export default function DeliveriesPage() {
   const [selectedRiderId, setSelectedRiderId] = useState("");
 
   const [deliverModalOrder, setDeliverModalOrder] = useState<Order | null>(null);
-  const [collectedMethod, setCollectedMethod] = useState<"cash" | "easypaisa" | "jazzcash" | "none">("cash");
+  const [collectedMethod, setCollectedMethod] = useState<
+    "cash" | "easypaisa" | "jazzcash" | "bank_transfer" | "card" | "none"
+  >("cash");
   const [collectedAmount, setCollectedAmount] = useState("");
   const [collectedRef, setCollectedRef] = useState("");
   const [showFinished, setShowFinished] = useState(false);
@@ -301,48 +304,21 @@ export default function DeliveriesPage() {
 
     try {
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
 
       for (const targetOrder of assignModalOrders) {
         try {
-          await supabase
-            .from("rider_assignments")
-            .update({ is_current: false, unassigned_at: new Date().toISOString() })
-            .eq("order_id", targetOrder.id)
-            .eq("is_current", true);
-
-          const dueAmount =
-            Number(targetOrder.balance_due) > 0
-              ? Number(targetOrder.balance_due)
-              : Number(targetOrder.total_amount);
-          const cashExpected =
-            targetOrder.preferred_payment_method === "cash" ? dueAmount : 0;
-
-          const { error: aErr } = await supabase.from("rider_assignments").insert({
-            order_id: targetOrder.id,
-            rider_id: selectedRiderId,
-            is_current: true,
-            delivery_status: "rider_assigned",
-            assigned_by: user?.id || null,
-            cash_expected: cashExpected,
-            notes:
-              cashExpected === 0
-                ? `Digital payment (${targetOrder.preferred_payment_method}) — do not collect cash`
-                : "Cash on Delivery (COD)",
-          });
-          if (aErr) throw aErr;
-
-          const { error: oErr } = await supabase
-            .from("orders")
-            .update({ rider_id: selectedRiderId, delivery_status: "rider_assigned" })
-            .eq("id", targetOrder.id);
-          if (oErr) throw oErr;
+          const { error: assignErr } = await supabase.rpc(
+            "assign_rider_to_order_atomic",
+            {
+              p_order_id: targetOrder.id,
+              p_rider_id: selectedRiderId,
+            }
+          );
+          if (assignErr) throw assignErr;
 
           succeeded.push(`#${targetOrder.order_number}`);
         } catch (err) {
-          const reason = err instanceof Error ? err.message : "unknown error";
+          const reason = getErrorMessage(err, "unknown error");
           failed.push(`#${targetOrder.order_number} (${reason})`);
         }
       }
@@ -367,13 +343,26 @@ export default function DeliveriesPage() {
 
   const openDeliverModal = (order: Order) => {
     setDeliverModalOrder(order);
-    const pref = order.preferred_payment_method;
-    setCollectedMethod(
-      pref === "easypaisa" ? "easypaisa" : pref === "jazzcash" ? "jazzcash" : "cash"
-    );
-    setCollectedAmount(
-      String(Number(order.balance_due) > 0 ? order.balance_due : order.total_amount)
-    );
+    const due = Number(order.balance_due || 0);
+    const alreadyPaid = order.payment_status === "verified" || due < 1;
+    if (alreadyPaid) {
+      setCollectedMethod("none");
+      setCollectedAmount("0");
+    } else {
+      const pref = order.preferred_payment_method;
+      setCollectedMethod(
+        pref === "easypaisa"
+          ? "easypaisa"
+          : pref === "jazzcash"
+          ? "jazzcash"
+          : pref === "bank_transfer"
+          ? "bank_transfer"
+          : pref === "card"
+          ? "card"
+          : "cash"
+      );
+      setCollectedAmount(String(due));
+    }
     setCollectedRef("");
   };
 
@@ -400,11 +389,16 @@ export default function DeliveriesPage() {
         riders.find((r) => r.id === deliverModalOrder.rider_id)?.full_name ||
         "rider";
 
+      const alreadyPaid =
+        deliverModalOrder.payment_status === "verified" ||
+        Number(deliverModalOrder.balance_due || 0) < 1;
       setNotice(
         collectedMethod === "cash" && amt > 0
           ? `Order complete! Payment (${formatPKR(amt)}) to be received from ${riderLabel}.`
           : collectedMethod !== "none" && amt > 0
           ? `Order complete! Check ${getAccountName(collectedMethod)} account to confirm ${formatPKR(amt)}.`
+          : alreadyPaid
+          ? `Order #${deliverModalOrder.order_number} delivered (already paid in full).`
           : `Order #${deliverModalOrder.order_number} marked delivered (unpaid).`
       );
       setDeliverModalOrder(null);
@@ -496,7 +490,7 @@ export default function DeliveriesPage() {
   const isDone = (o: Order) =>
     o.status === "cancelled" ||
     o.delivery_status === "cancelled" ||
-    (o.delivery_status === "delivered" && Number(o.balance_due) <= 0);
+    (o.delivery_status === "delivered" && Number(o.balance_due) < 1);
 
   const isUnassignedSelectable = (o: Order) =>
     !o.rider_id && !["delivered", "cancelled"].includes(o.delivery_status) && o.status !== "cancelled";
@@ -1165,18 +1159,47 @@ export default function DeliveriesPage() {
         onClose={() => setDeliverModalOrder(null)}
       >
         <form onSubmit={confirmDoorstepDelivery} className="space-y-4 text-[13px]">
-          <div className="grid grid-cols-2 gap-2">
+          {deliverModalOrder &&
+            (deliverModalOrder.payment_status === "verified" ||
+              Number(deliverModalOrder.balance_due || 0) < 1) && (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-[12px] font-medium text-emerald-800">
+                This order is already paid in full — no payment needs to be collected.
+              </div>
+            )}
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {([
               { id: "cash", label: "Cash received" },
               { id: "easypaisa", label: "Easypaisa" },
               { id: "jazzcash", label: "JazzCash" },
-              { id: "none", label: "Not paid yet" },
+              { id: "bank_transfer", label: "Bank transfer" },
+              { id: "card", label: "Card" },
+              {
+                id: "none",
+                label:
+                  deliverModalOrder &&
+                  (deliverModalOrder.payment_status === "verified" ||
+                    Number(deliverModalOrder.balance_due || 0) < 1)
+                    ? "Already paid"
+                    : "Not paid yet",
+              },
             ] as const).map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setCollectedMethod(opt.id)}
-                className={`h-11 rounded-xl border font-medium transition-colors ${
+                onClick={() => {
+                  setCollectedMethod(opt.id);
+                  if (opt.id === "none") {
+                    setCollectedAmount("0");
+                  } else if (
+                    deliverModalOrder &&
+                    Number(collectedAmount || 0) <= 0 &&
+                    Number(deliverModalOrder.balance_due || 0) >= 1
+                  ) {
+                    setCollectedAmount(String(deliverModalOrder.balance_due));
+                  }
+                }}
+                className={`h-11 rounded-xl border px-2 font-medium transition-colors ${
                   collectedMethod === opt.id
                     ? "border-[#14532D] bg-[#14532D] text-white"
                     : "border-black/[0.1] bg-white text-foreground hover:bg-background"
@@ -1203,7 +1226,7 @@ export default function DeliveriesPage() {
                 />
               </div>
 
-              {(collectedMethod === "easypaisa" || collectedMethod === "jazzcash") && (
+              {collectedMethod !== "cash" && (
                 <div>
                   <label className="mb-1 block text-[12px] font-medium text-foreground">
                     Transaction reference (for verification)

@@ -164,12 +164,12 @@ export default function TablesPage() {
 
       setTables((tRes.data || []) as RestaurantTable[]);
       const activeDineIn = ((oRes.data || []) as RichOrder[]).filter(
-        (o) => o.status !== "completed" || Number(o.balance_due) > 0
+        (o) => o.status !== "completed" || Number(o.balance_due) >= 1
       );
       setOrders(activeDineIn);
       setReservations((rRes.data || []) as Reservation[]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not load tables.");
+      setError(getDbErrorMessage(e, "Could not load tables."));
     } finally {
       setLoading(false);
     }
@@ -188,7 +188,7 @@ export default function TablesPage() {
   const getTableMeta = useCallback(
     (table: RestaurantTable) => {
       const tableOrders = orders.filter((o) => o.table_id === table.id);
-      const hasUnpaidOrder = tableOrders.some((o) => Number(o.balance_due) > 0);
+      const hasUnpaidOrder = tableOrders.some((o) => Number(o.balance_due) >= 1);
       const combinedTotal = tableOrders.reduce(
         (sum, o) => sum + getEffectiveOrderTotal(o),
         0

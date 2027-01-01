@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, ArrowLeft, Loader2 } from "lucide-react";
 import type { StaffRole } from "@/types/database";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import { RoleDropdown } from "./RoleDropdown";
 
 const fieldClassName =
@@ -89,7 +90,9 @@ function LoginForm() {
         <ul className="hidden grid-cols-3 gap-3 text-sm text-slate-200 lg:grid xl:gap-4 xl:text-base">
           <li className="border-t-2 border-sky-200/90 pt-3">Dine-in orders</li>
           <li className="border-t-2 border-sky-200/90 pt-3">Delivery and riders</li>
-          <li className="border-t-2 border-sky-200/90 pt-3">Inventory</li>
+          <li className="border-t-2 border-sky-200/90 pt-3">
+            {INVENTORY_ENABLED ? "Inventory" : "Kitchen board"}
+          </li>
         </ul>
       </header>
 

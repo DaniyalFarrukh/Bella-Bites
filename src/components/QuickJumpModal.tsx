@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { DialogFrame } from "@/components/ui/DialogFrame";
 import { canAccessRoute } from "@/lib/auth/permissions";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import type { StaffRole } from "@/types/database";
 
 interface QuickItem {
@@ -42,9 +43,13 @@ const QUICK_ITEMS: QuickItem[] = [
   { label: "New dine-in order", group: "Quick actions", href: "/orders/new?type=dine_in", keywords: "create table order pos bill", icon: Plus },
   { label: "New takeaway order", group: "Quick actions", href: "/orders/new?type=takeaway", keywords: "create pickup parcel", icon: Plus },
   { label: "New delivery order", group: "Quick actions", href: "/orders/new?type=delivery", keywords: "create rider address cod", icon: Plus },
-  { label: "Receive purchased stock", group: "Quick actions", href: "/inventory/receiving", keywords: "purchase grn kg g add stock", icon: ArrowDownToLine },
-  { label: "Record wastage", group: "Quick actions", href: "/inventory/wastage", keywords: "expired damaged discard loss", icon: Trash2 },
-  { label: "Physical stock count", group: "Quick actions", href: "/inventory/counts", keywords: "audit variance adjust", icon: ClipboardCheck },
+  ...(INVENTORY_ENABLED
+    ? [
+        { label: "Receive purchased stock", group: "Quick actions" as const, href: "/inventory/receiving", keywords: "purchase grn kg g add stock", icon: ArrowDownToLine },
+        { label: "Record wastage", group: "Quick actions" as const, href: "/inventory/wastage", keywords: "expired damaged discard loss", icon: Trash2 },
+        { label: "Physical stock count", group: "Quick actions" as const, href: "/inventory/counts", keywords: "audit variance adjust", icon: ClipboardCheck },
+      ]
+    : []),
 
   { label: "Overview dashboard", group: "Pages", href: "/dashboard", keywords: "home sales kpi summary", icon: LayoutDashboard },
   { label: "Orders", group: "Pages", href: "/orders", keywords: "list active bills invoices", icon: ClipboardList },
@@ -55,12 +60,20 @@ const QUICK_ITEMS: QuickItem[] = [
   { label: "Riders", group: "Pages", href: "/riders", keywords: "drivers phone vehicle", icon: Bike },
   { label: "Rider cash settlements", group: "Pages", href: "/riders/settlements", keywords: "cod handover discrepancy", icon: Wallet },
   { label: "Payments & verification", group: "Pages", href: "/payments", keywords: "easypaisa jazzcash verify bank", icon: CreditCard },
-  { label: "Inventory", group: "Pages", href: "/inventory", keywords: "ingredients low stock", icon: Package },
-  { label: "Stock ledger", group: "Pages", href: "/inventory/movements", keywords: "movements history audit", icon: Package },
-  { label: "Recipes & costing", group: "Pages", href: "/recipes", keywords: "ingredients cost profit", icon: BookOpen },
+  ...(INVENTORY_ENABLED
+    ? [
+        { label: "Inventory", group: "Pages" as const, href: "/inventory", keywords: "ingredients low stock", icon: Package },
+        { label: "Stock ledger", group: "Pages" as const, href: "/inventory/movements", keywords: "movements history audit", icon: Package },
+        { label: "Recipes & costing", group: "Pages" as const, href: "/recipes", keywords: "ingredients cost profit", icon: BookOpen },
+      ]
+    : []),
   { label: "Menu management", group: "Pages", href: "/menu", keywords: "items prices addons variants", icon: Utensils },
-  { label: "Purchases", group: "Pages", href: "/purchases", keywords: "orders po spend", icon: ShoppingCart },
-  { label: "Suppliers", group: "Pages", href: "/suppliers", keywords: "vendors contact phone", icon: Store },
+  ...(INVENTORY_ENABLED
+    ? [
+        { label: "Purchases", group: "Pages" as const, href: "/purchases", keywords: "orders po spend", icon: ShoppingCart },
+        { label: "Suppliers", group: "Pages" as const, href: "/suppliers", keywords: "vendors contact phone", icon: Store },
+      ]
+    : []),
   { label: "Reports & CSV export", group: "Pages", href: "/reports", keywords: "sales analytics export", icon: BarChart3 },
   { label: "Staff & roles", group: "Pages", href: "/staff", keywords: "users admin cashier", icon: Users },
   { label: "Settings", group: "Pages", href: "/settings", keywords: "delivery fee address branding", icon: Settings },

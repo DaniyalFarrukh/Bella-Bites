@@ -16,6 +16,7 @@ import { SetupBanner } from "@/components/SetupBanner";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import type { Ingredient, Order, Payment } from "@/types/database";
 
 type PeriodKey = "today" | "yesterday" | "7days";
@@ -170,16 +171,17 @@ export default function DashboardPage() {
     return last7Keys.has(key);
   };
 
-  const periodOrders = orders.filter(
-    (o) => matchesPeriod(o.created_at) && o.status !== "cancelled"
-  );
+  const periodAllOrders = orders.filter((o) => matchesPeriod(o.created_at));
+  const periodOrders = periodAllOrders.filter((o) => o.status !== "cancelled");
   // Sales ONLY counts verified money actually received (paid_amount - refunded_amount), never unpaid orders
   const getReceivedSaleAmount = (o: Order) =>
     Math.max(0, Number(o.paid_amount || 0) - Number(o.refunded_amount || 0));
 
-  const periodPaidOrders = periodOrders.filter((o) => getReceivedSaleAmount(o) > 0);
-  const periodUnpaidOrders = periodOrders.filter((o) => Number(o.balance_due || 0) >= 1);
-  const periodSales = periodOrders.reduce((s, o) => s + getReceivedSaleAmount(o), 0);
+  const periodPaidOrders = periodAllOrders.filter((o) => getReceivedSaleAmount(o) > 0);
+  const periodUnpaidOrders = periodOrders.filter(
+    (o) => o.payment_status !== "refunded" && Number(o.balance_due || 0) >= 1
+  );
+  const periodSales = periodAllOrders.reduce((s, o) => s + getReceivedSaleAmount(o), 0);
 
   // Money to collect: balance_due across non-cancelled, non-refunded orders in selected period (ignoring sub-rupee dust)
   const moneyToCollect = periodOrders.reduce(
@@ -214,7 +216,7 @@ export default function DashboardPage() {
   // Bar chart data: Verified received sales, last 7 days (Asia/Karachi)
   const chartData = last7Days.map(({ key, label }) => {
     const sales = orders
-      .filter((o) => toKarachiDateKey(o.created_at) === key && o.status !== "cancelled")
+      .filter((o) => toKarachiDateKey(o.created_at) === key)
       .reduce((s, o) => s + getReceivedSaleAmount(o), 0);
     return { key, label, sales: Math.round(sales), isToday: key === todayKey };
   });
@@ -326,31 +328,57 @@ export default function DashboardPage() {
             }
           />
 
-          <KpiTile
-            href="/inventory?filter=low"
-            label="Low stock"
-            value={
-              loading
-                ? "…"
-                : ingredientsFailed
-                ? "Not available"
-                : formatWholeNumber(lowStockCount)
-            }
-            subtext={
-              ingredientsFailed
-                ? "Check inventory"
-                : lowStockCount > 0
-                ? "Reorder today"
-                : "All stocked"
-            }
-            tone={
-              ingredientsFailed
-                ? "neutral"
-                : lowStockCount > 0
-                ? "red"
-                : "green"
-            }
-          />
+          {INVENTORY_ENABLED ? (
+            <KpiTile
+              href="/inventory?filter=low"
+              label="Low stock"
+              value={
+                loading
+                  ? "…"
+                  : ingredientsFailed
+                  ? "Not available"
+                  : formatWholeNumber(lowStockCount)
+              }
+              subtext={
+                ingredientsFailed
+                  ? "Check inventory"
+                  : lowStockCount > 0
+                  ? "Reorder today"
+                  : "All stocked"
+              }
+              tone={
+                ingredientsFailed
+                  ? "neutral"
+                  : lowStockCount > 0
+                  ? "red"
+                  : "green"
+              }
+            />
+          ) : (
+            <KpiTile
+              href="/orders"
+              label={
+                period === "today"
+                  ? "Orders today"
+                  : period === "yesterday"
+                  ? "Orders yesterday"
+                  : "Orders, 7 days"
+              }
+              value={
+                loading
+                  ? "…"
+                  : ordersFailed
+                  ? "Not available"
+                  : formatWholeNumber(periodOrders.length)
+              }
+              subtext={
+                ordersFailed
+                  ? "Check orders"
+                  : `${periodPaidOrders.length} paid · ${periodUnpaidOrders.length} unpaid`
+              }
+              tone={ordersFailed ? "neutral" : "green"}
+            />
+          )}
         </div>
 
         {/* One clean bar chart: Sales, last 7 days */}

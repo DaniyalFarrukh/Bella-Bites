@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import type { Order, OrderItem } from "@/types/database";
 
 type KitchenOrder = Order & { order_items?: OrderItem[] };
@@ -528,6 +529,7 @@ export default function KitchenPage() {
                       const mins = elapsedMinutes(order.created_at);
                       const isLate = mins >= LATE_MINUTES_THRESHOLD;
                       const missingStock =
+                        INVENTORY_ENABLED &&
                         (col.key === "preparing" || col.key === "ready") &&
                         (order.order_items || []).some((item) => !item.inventory_deducted);
                       const isReadyExpanded = Boolean(expandedReadyIds[order.id]);

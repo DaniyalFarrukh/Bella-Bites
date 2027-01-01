@@ -125,26 +125,22 @@ export default function RiderSettlementsPage() {
         receivedCash: Number(receivedCash),
       });
       const supabase = createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const number = `STL-${Date.now().toString().slice(-6)}`;
-      const { error: err } = await supabase.from("rider_settlements").insert({
-        settlement_number: number,
-        rider_id: riderId,
-        orders_count: Number(ordersCount),
-        expected_cash: Number(expectedCash),
-        reported_cash: Number(reportedCash),
-        received_cash: Number(receivedCash),
-        status: evaluation.status,
-        notes:
-          notes.trim() ||
-          (evaluation.needsReview ? "Flagged for discrepancy review" : null),
-        settled_by: user?.id || null,
-      });
+      const { data: created, error: err } = await supabase.rpc(
+        "create_rider_settlement_atomic",
+        {
+          p_rider_id: riderId,
+          p_orders_count: Number(ordersCount),
+          p_expected_cash: Number(expectedCash),
+          p_reported_cash: Number(reportedCash),
+          p_received_cash: Number(receivedCash),
+          p_notes: notes.trim() || null,
+        }
+      );
       if (err) throw err;
 
+      const number = created?.settlement_number || "Settlement";
       setOpen(false);
+      setNotes("");
       setNotice(
         evaluation.needsReview
           ? `Settlement ${number} saved (${evaluation.status}) — difference ${formatPKR(evaluation.discrepancy)}.`

@@ -10,6 +10,7 @@ import { ErrorBanner, LoadingState, Modal } from "@/components/ui/DataTableState
 import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import { canTransitionOrderStatus } from "@/lib/domain/workflows";
 import type {
   Addon,
@@ -440,14 +441,37 @@ function OrderDetailsContent() {
                 )
               )}
               {canManageOrder && !["completed", "cancelled"].includes(order.status) && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => setCancelOpen(true)}
-                  className="inline-flex h-9 items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
-                >
-                  <XCircle className="h-3.5 w-3.5" /> Cancel
-                </button>
+                Number(order.paid_amount || 0) - Number(order.refunded_amount || 0) >= 1 ? (
+                  canRefund ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setRefundAmount(
+                          String(
+                            Math.max(
+                              0,
+                              Number(order.paid_amount || 0) - Number(order.refunded_amount || 0)
+                            )
+                          )
+                        );
+                        setRefundOpen(true);
+                      }}
+                      className="inline-flex h-9 items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" /> Refund &amp; cancel
+                    </button>
+                  ) : null
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setCancelOpen(true)}
+                    className="inline-flex h-9 items-center gap-1 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                  >
+                    <XCircle className="h-3.5 w-3.5" /> Cancel
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -483,7 +507,7 @@ function OrderDetailsContent() {
                           Batch {item.kitchen_batch}
                         </span>
                       )}
-                      {!item.inventory_deducted && order.status !== "cancelled" && (
+                      {INVENTORY_ENABLED && !item.inventory_deducted && order.status !== "cancelled" && (
                         <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">
                           Stock pending
                         </span>

@@ -83,16 +83,21 @@ export function calculatePaymentStatus(params: {
   const verified = roundMoney(Math.max(0, params.verifiedPaidAmount));
   const pending = roundMoney(Math.max(0, params.pendingPaidAmount));
   const refunded = roundMoney(Math.max(0, params.refundedAmount));
-  const netPaid = Math.max(0, verified - refunded);
-  const balanceDue = roundMoney(Math.max(0, total - netPaid));
 
+  // Matches Postgres recalculate_order_totals: refunds never recreate an unpaid balance due
   if (refunded > 0 && refunded >= verified && verified > 0) {
-    return { status: "refunded", balanceDue };
+    return { status: "refunded", balanceDue: 0 };
   }
-  if (netPaid >= total && total > 0) {
+
+  let balanceDue = roundMoney(Math.max(0, total - verified));
+  if (verified > 0 && balanceDue > 0 && balanceDue < 1) {
+    balanceDue = 0;
+  }
+
+  if (total > 0 && balanceDue === 0 && verified > 0) {
     return { status: "verified", balanceDue: 0 };
   }
-  if (netPaid > 0 && netPaid < total) {
+  if (verified > 0 && balanceDue > 0) {
     return { status: "partially_paid", balanceDue };
   }
   if (pending > 0) {

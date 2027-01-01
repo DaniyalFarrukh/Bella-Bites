@@ -150,7 +150,7 @@ export function MarketingShell({ children }: { children: React.ReactNode }) {
               stock, deliveries, and cash shifts stay in one workspace.
             </p>
             <p className="text-xs text-[#94a3b8]">
-              &copy; 2026 KODNOD Digital Systems.
+              &copy; 2027 KODNOD Digital Systems.
             </p>
           </div>
           <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-[#64748b]">

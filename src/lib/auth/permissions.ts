@@ -1,4 +1,7 @@
 import { STAFF_ROLES, type StaffRole } from "@/types/database";
+import { INVENTORY_ENABLED } from "@/lib/features";
+
+const INVENTORY_ROUTE_PREFIXES = ["/inventory", "/recipes", "/purchases", "/suppliers"];
 
 export function isStaffRole(role: unknown): role is StaffRole {
   return STAFF_ROLES.some((staffRole) => staffRole === role);
@@ -62,6 +65,17 @@ export function canAccessRoute(
   pathname: string
 ): boolean {
   if (!role) return false;
+
+  // Hide inventory/stock routes from direct URL access while Inventory module is disabled
+  if (
+    !INVENTORY_ENABLED &&
+    INVENTORY_ROUTE_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    )
+  ) {
+    return false;
+  }
+
   if (role === "admin") return true;
 
   const allowed = ROLE_ALLOWED_PREFIXES[role] || [];

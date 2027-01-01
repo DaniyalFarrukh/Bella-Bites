@@ -29,6 +29,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { formatPKR } from "@/lib/domain/calculations";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import type { Addon, Deal, MenuCategory, MenuItem, MenuVariant } from "@/types/database";
 
 function getCategoryIcon(slug: string, name: string) {
@@ -117,6 +118,9 @@ export default function MenuPage() {
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [creatingCategory, setCreatingCategory] = useState(false);
   const [price, setPrice] = useState("850");
   const [desc, setDesc] = useState("");
 
@@ -221,7 +225,7 @@ export default function MenuPage() {
       const hadPhoto = Boolean(item.image_url);
       const oldPath = extractStoragePath(item.image_url);
       const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const filePath = `items/${item.id}-${Date.now()}.${ext}`;
+      const filePath = `items/${item.id}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
       const supabase = createClient();
       const { error: upErr } = await supabase.storage
         .from("menu-images")
@@ -242,6 +246,30 @@ export default function MenuPage() {
       setError(getErrorMessage(e, "Could not upload image."));
     } finally {
       setUploadingItemId(null);
+    }
+  };
+
+  const handleRemoveMenuItem = async (item: MenuItem) => {
+    if (
+      !window.confirm(
+        `Remove "${item.name}" from the menu? Past orders will stay safe, and it will no longer appear when taking new orders.`
+      )
+    ) {
+      return;
+    }
+    try {
+      setError(null);
+      setNotice(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("menu_items")
+        .update({ is_active: false, is_available: false })
+        .eq("id", item.id);
+      if (err) throw err;
+      setNotice(`Removed "${item.name}" from the menu.`);
+      loadData();
+    } catch (e) {
+      setError(getErrorMessage(e, "Failed to remove menu item."));
     }
   };
 
@@ -337,15 +365,97 @@ export default function MenuPage() {
     }
   };
 
+  const handleRemoveDeal = async (deal: Deal) => {
+    if (!window.confirm(`Remove deal "${deal.name}"?`)) return;
+    try {
+      setError(null);
+      setNotice(null);
+      const supabase = createClient();
+      const { error: err } = await supabase
+        .from("deals")
+        .update({ is_active: false, is_available: false })
+        .eq("id", deal.id);
+      if (err) throw err;
+      setNotice(`Removed deal "${deal.name}".`);
+      loadData();
+    } catch (e) {
+      setError(getErrorMessage(e, "Failed to remove deal."));
+    }
+  };
+
+  const handleCreateCategory = async (): Promise<string | null> => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) {
+      setError("Enter a category name.");
+      return null;
+    }
+    const existing = categories.find(
+      (c) => c.name.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existing) {
+      setCategoryId(existing.id);
+      setAddingCategory(false);
+      setNewCategoryName("");
+      return existing.id;
+    }
+    setCreatingCategory(true);
+    try {
+      setError(null);
+      const supabase = createClient();
+      const baseSlug =
+        trimmed
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "category";
+      const slug = categories.some((c) => c.slug === baseSlug)
+        ? `${baseSlug}-${Date.now().toString().slice(-4)}`
+        : baseSlug;
+      const nextSort =
+        categories.reduce((max, c) => Math.max(max, Number(c.sort_order || 0)), 0) + 1;
+      const { data: created, error: err } = await supabase
+        .from("menu_categories")
+        .insert({
+          name: trimmed,
+          slug,
+          sort_order: nextSort,
+          is_active: true,
+        })
+        .select("*")
+        .single();
+      if (err) throw err;
+      const cat = created as MenuCategory;
+      setCategories((prev) => [...prev, cat]);
+      setCategoryId(cat.id);
+      setAddingCategory(false);
+      setNewCategoryName("");
+      setNotice(`Category "${cat.name}" created.`);
+      return cat.id;
+    } catch (e) {
+      setError(getErrorMessage(e, "Failed to create category."));
+      return null;
+    } finally {
+      setCreatingCategory(false);
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
       setError(null);
+      let targetCategoryId = categoryId;
+      if (addingCategory) {
+        const createdId = await handleCreateCategory();
+        if (!createdId) return;
+        targetCategoryId = createdId;
+      }
+      if (!targetCategoryId) {
+        throw new Error("Please select or create a category.");
+      }
       const supabase = createClient();
       const { error: err } = await supabase.from("menu_items").insert({
         name: name.trim(),
-        category_id: categoryId,
+        category_id: targetCategoryId,
         base_price: Number(price),
         description: desc.trim() || null,
         is_available: true,
@@ -354,6 +464,8 @@ export default function MenuPage() {
       setAddOpen(false);
       setName("");
       setDesc("");
+      setAddingCategory(false);
+      setNewCategoryName("");
       loadData();
     } catch (e) {
       setError(getErrorMessage(e, "Failed to add menu item"));
@@ -520,13 +632,15 @@ export default function MenuPage() {
       title="Menu"
       actions={
         <div className="flex items-center gap-2">
-          <Link
-            href="/recipes"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
-          >
-            <BookOpen className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.6} />
-            <span className="hidden sm:inline">Recipes</span>
-          </Link>
+          {INVENTORY_ENABLED && (
+            <Link
+              href="/recipes"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-ink-secondary" strokeWidth={1.6} />
+              <span className="hidden sm:inline">Recipes</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={() =>
@@ -738,17 +852,26 @@ export default function MenuPage() {
                       </span>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleDealAvailability(deal)}
-                    className={`h-8 rounded-lg px-3 text-[12px] font-medium ${
-                      deal.is_available
-                        ? "border border-black/[0.12] bg-white text-foreground hover:bg-subtle"
-                        : "bg-emerald-700 text-white hover:bg-emerald-800"
-                    }`}
-                  >
-                    {deal.is_available ? "Mark sold out" : "Make available"}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleDealAvailability(deal)}
+                      className={`h-8 rounded-lg px-3 text-[12px] font-medium ${
+                        deal.is_available
+                          ? "border border-black/[0.12] bg-white text-foreground hover:bg-subtle"
+                          : "bg-emerald-700 text-white hover:bg-emerald-800"
+                      }`}
+                    >
+                      {deal.is_available ? "Mark sold out" : "Make available"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDeal(deal)}
+                      className="h-8 rounded-lg px-2.5 text-[12px] font-medium text-rose-600 hover:bg-rose-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
@@ -795,7 +918,7 @@ export default function MenuPage() {
           All ({items.length})
         </button>
 
-        {noRecipeCount > 0 && (
+        {INVENTORY_ENABLED && noRecipeCount > 0 && (
           <button
             type="button"
             onClick={() => setNoRecipeOnly((p) => !p)}
@@ -974,18 +1097,20 @@ export default function MenuPage() {
                                   Sold out
                                 </span>
                               )}
-                              <Link
-                                href={`/recipes?menuItemId=${item.id}`}
-                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
-                                  (recipeCountsByItem[item.id] || 0) > 0
-                                    ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                    : "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                                }`}
-                              >
-                                {(recipeCountsByItem[item.id] || 0) > 0
-                                  ? `${recipeCountsByItem[item.id]} ing.`
-                                  : "No recipe"}
-                              </Link>
+                              {INVENTORY_ENABLED && (
+                                <Link
+                                  href={`/recipes?menuItemId=${item.id}`}
+                                  className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                                    (recipeCountsByItem[item.id] || 0) > 0
+                                      ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                      : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                                  }`}
+                                >
+                                  {(recipeCountsByItem[item.id] || 0) > 0
+                                    ? `${recipeCountsByItem[item.id]} ing.`
+                                    : "No recipe"}
+                                </Link>
+                              )}
                             </div>
 
                             {showDesc && (
@@ -1064,6 +1189,16 @@ export default function MenuPage() {
                               }`}
                             >
                               {item.is_available ? "Mark sold out" : "Make available"}
+                            </button>
+                            <button
+                              type="button"
+                              title={`Remove ${item.name} from menu`}
+                              aria-label={`Remove ${item.name} from menu`}
+                              onClick={() => handleRemoveMenuItem(item)}
+                              className="inline-flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2.5 text-[12px] font-medium text-rose-600 transition-colors hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" strokeWidth={1.7} />
+                              <span className="hidden sm:inline">Remove</span>
                             </button>
                           </div>
                         </div>
@@ -1261,7 +1396,15 @@ export default function MenuPage() {
         </form>
       </Modal>
 
-      <Modal open={addOpen} title="Add menu item" onClose={() => setAddOpen(false)}>
+      <Modal
+        open={addOpen}
+        title="Add menu item"
+        onClose={() => {
+          setAddOpen(false);
+          setAddingCategory(false);
+          setNewCategoryName("");
+        }}
+      >
         <form onSubmit={handleCreate} className="space-y-3 text-[13px]">
           <div>
             <label className="mb-1 block font-medium">Item name *</label>
@@ -1272,20 +1415,60 @@ export default function MenuPage() {
               className="h-10 w-full rounded-lg border border-black/[0.1] px-3 outline-none focus:border-brand"
             />
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block font-medium">Category</label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3"
-              >
-                {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="block font-medium">Category</label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingCategory((prev) => !prev);
+                    setNewCategoryName("");
+                  }}
+                  className="text-[12px] font-medium text-brand hover:underline"
+                >
+                  {addingCategory ? "Use existing" : "+ New category"}
+                </button>
+              </div>
+              {addingCategory ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    autoFocus
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="e.g. Shakes & Mojitos"
+                    className="h-10 min-w-0 flex-1 rounded-lg border border-brand/50 px-3 outline-none focus:border-brand"
+                  />
+                  <button
+                    type="button"
+                    disabled={creatingCategory || !newCategoryName.trim()}
+                    onClick={() => void handleCreateCategory()}
+                    className="h-10 shrink-0 rounded-lg bg-foreground px-3 text-[12px] font-medium text-white hover:bg-navy disabled:opacity-50"
+                  >
+                    {creatingCategory ? "..." : "Add"}
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={categoryId}
+                  onChange={(e) => {
+                    if (e.target.value === "__new__") {
+                      setAddingCategory(true);
+                      setNewCategoryName("");
+                    } else {
+                      setCategoryId(e.target.value);
+                    }
+                  }}
+                  className="h-10 w-full rounded-lg border border-black/[0.1] bg-white px-3"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                  <option value="__new__">+ Add new category...</option>
+                </select>
+              )}
             </div>
             <div>
               <label className="mb-1 block font-medium">Selling price (PKR)</label>

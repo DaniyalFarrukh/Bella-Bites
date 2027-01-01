@@ -15,7 +15,7 @@ import type { StaffShift } from "@/types/database";
 interface LiveStats {
   orders: number;
   sales: number;
-  cash: number;
+  grossCash: number;
   cashRefunds: number;
   digital: number;
 }
@@ -26,7 +26,7 @@ export default function ShiftsPage() {
   const [liveStats, setLiveStats] = useState<LiveStats>({
     orders: 0,
     sales: 0,
-    cash: 0,
+    grossCash: 0,
     cashRefunds: 0,
     digital: 0,
   });
@@ -78,6 +78,9 @@ export default function ShiftsPage() {
             .select("amount, refund_method")
             .gte("processed_at", active.opened_at),
         ]);
+        if (oRes.error) throw oRes.error;
+        if (pRes.error) throw pRes.error;
+        if (rRes.error) throw rRes.error;
         const cash = (pRes.data || [])
           .filter((p) => p.payment_method === "cash")
           .reduce((s, p) => s + Number(p.amount || 0), 0);
@@ -92,7 +95,7 @@ export default function ShiftsPage() {
         setLiveStats({
           orders: (oRes.data || []).length,
           sales: verifiedSales,
-          cash: Math.max(0, cash - cashRefunds),
+          grossCash: cash,
           cashRefunds,
           digital,
         });
@@ -114,8 +117,9 @@ export default function ShiftsPage() {
 
   const activeShift = shifts.find((s) => s.status === "open") || null;
   const closedShifts = shifts.filter((s) => s.status === "closed");
+  // Exact match with close_shift_atomic: opening_cash + verified cash - cash refunds
   const expectedDrawerCash = activeShift
-    ? Number(activeShift.opening_cash || 0) + liveStats.cash
+    ? Math.round((Number(activeShift.opening_cash || 0) + liveStats.grossCash - liveStats.cashRefunds) * 100) / 100
     : 0;
 
   const handleOpenShift = async (e: React.FormEvent) => {
@@ -255,9 +259,16 @@ export default function ShiftsPage() {
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <StatBox label="Opening float" value={formatPKR(activeShift.opening_cash)} />
-                <StatBox label="Verified cash sales" value={formatPKR(liveStats.cash)} />
+                <StatBox
+                  label={
+                    liveStats.cashRefunds > 0
+                      ? `Cash (${formatPKR(liveStats.cashRefunds)} refunded)`
+                      : "Verified cash sales"
+                  }
+                  value={formatPKR(liveStats.grossCash - liveStats.cashRefunds)}
+                />
                 <StatBox label="Verified digital" value={formatPKR(liveStats.digital)} />
-                <StatBox label={`Orders (${liveStats.orders})`} value={formatPKR(liveStats.sales)} />
+                <StatBox label={`Net sales (${liveStats.orders} orders)`} value={formatPKR(liveStats.sales)} />
               </div>
             </section>
           ) : (

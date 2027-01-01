@@ -114,15 +114,24 @@ describe("Payments, Manual Verification & Rider Settlements", () => {
     expect(res.balanceDue).toBe(2400);
   });
 
-  it("marks partially refunded orders as partially_paid matching DB recalculate_order_totals", () => {
-    const res = calculatePaymentStatus({
+  it("keeps balanceDue at 0 after full or partial refunds matching DB recalculate_order_totals", () => {
+    const partialRefund = calculatePaymentStatus({
       totalAmount: 1000,
       verifiedPaidAmount: 1000,
       pendingPaidAmount: 0,
       refundedAmount: 200,
     });
-    expect(res.status).toBe("partially_paid");
-    expect(res.balanceDue).toBe(200);
+    expect(partialRefund.status).toBe("verified");
+    expect(partialRefund.balanceDue).toBe(0);
+
+    const fullRefund = calculatePaymentStatus({
+      totalAmount: 972,
+      verifiedPaidAmount: 972,
+      pendingPaidAmount: 0,
+      refundedAmount: 972,
+    });
+    expect(fullRefund.status).toBe("refunded");
+    expect(fullRefund.balanceDue).toBe(0);
   });
 
   it("flags partial rider cash settlement and discrepancies for review", () => {

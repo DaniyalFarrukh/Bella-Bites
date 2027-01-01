@@ -10,6 +10,7 @@ import { getSupabaseEnv } from "@/lib/supabase/config";
 import { getErrorMessage } from "@/lib/supabase/errors";
 import { formatPKR } from "@/lib/domain/calculations";
 import { buildCsvContent, downloadCsvFile, getKarachiDateKey } from "@/lib/domain/workflows";
+import { INVENTORY_ENABLED } from "@/lib/features";
 import type { Ingredient, Order, Payment, RiderSettlement } from "@/types/database";
 
 type DateRangeKey = "today" | "7days" | "30days" | "all";
@@ -21,6 +22,7 @@ export default function ReportsPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [orderItems, setOrderItems] = useState<Array<{ item_name_snapshot: string; quantity: number; line_subtotal: number; order_id: string }>>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
+  const [refunds, setRefunds] = useState<Array<{ amount: number; refund_method: string; processed_at: string }>>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [settlements, setSettlements] = useState<RiderSettlement[]>([]);
   const [loading, setLoading] = useState(isConfigured);
@@ -48,30 +50,35 @@ export default function ReportsPage() {
       let oQuery = supabase.from("orders").select("*").order("created_at", { ascending: false }).limit(1000);
       let oiQuery = supabase.from("order_items").select("order_id, item_name_snapshot, quantity, line_subtotal").neq("kitchen_status", "cancelled").limit(2000);
       let pQuery = supabase.from("payments").select("*, orders(order_number)").order("paid_at", { ascending: false }).limit(1000);
+      let rQuery = supabase.from("refunds").select("amount, refund_method, processed_at").order("processed_at", { ascending: false }).limit(1000);
       let sQuery = supabase.from("rider_settlements").select("*, riders(full_name)").order("created_at", { ascending: false }).limit(1000);
 
       if (sinceIso) {
         oQuery = oQuery.gte("created_at", sinceIso);
         oiQuery = oiQuery.gte("created_at", sinceIso);
         pQuery = pQuery.gte("paid_at", sinceIso);
+        rQuery = rQuery.gte("processed_at", sinceIso);
         sQuery = sQuery.gte("created_at", sinceIso);
       }
 
-      const [oRes, oiRes, pRes, iRes, sRes] = await Promise.all([
+      const [oRes, oiRes, pRes, rRes, iRes, sRes] = await Promise.all([
         oQuery,
         oiQuery,
         pQuery,
+        rQuery,
         supabase.from("ingredients").select("*").order("name"),
         sQuery,
       ]);
       if (oRes.error) throw oRes.error;
       if (oiRes.error) throw oiRes.error;
       if (pRes.error) throw pRes.error;
+      if (rRes.error) throw rRes.error;
       if (iRes.error) throw iRes.error;
       if (sRes.error) throw sRes.error;
       setOrders((oRes.data || []) as Order[]);
       setOrderItems((oiRes.data || []) as Array<{ item_name_snapshot: string; quantity: number; line_subtotal: number; order_id: string }>);
       setPayments((pRes.data || []) as Payment[]);
+      setRefunds((rRes.data || []) as Array<{ amount: number; refund_method: string; processed_at: string }>);
       setIngredients((iRes.data || []) as Ingredient[]);
       setSettlements((sRes.data || []) as RiderSettlement[]);
     } catch (e) {
@@ -90,7 +97,8 @@ export default function ReportsPage() {
   const cancelledOrders = orders.filter((o) => o.status === "cancelled");
   const grossSales = validOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
   const totalDiscounts = validOrders.reduce((s, o) => s + Number(o.discount_amount || 0), 0);
-  const totalRefunds = validOrders.reduce((s, o) => s + Number(o.refunded_amount || 0), 0);
+  // Sum directly from refunds table so refunded-and-cancelled orders are ALWAYS counted
+  const totalRefunds = refunds.reduce((s, r) => s + Number(r.amount || 0), 0);
   const cancelledValue = cancelledOrders.reduce((s, o) => s + Number(o.total_amount || 0), 0);
 
   // Blink-style operational speed metrics
@@ -190,7 +198,10 @@ export default function ReportsPage() {
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-2">
-          {(["sales", "payments", "inventory", "riders"] as const).map((t) => (
+          {(INVENTORY_ENABLED
+            ? (["sales", "payments", "inventory", "riders"] as const)
+            : (["sales", "payments", "riders"] as const)
+          ).map((t) => (
             <button
               key={t}
               type="button"
