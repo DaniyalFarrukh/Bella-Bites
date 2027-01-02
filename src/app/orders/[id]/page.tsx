@@ -434,13 +434,12 @@ function OrderDetailsContent() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Orders
           </Link>
-          <button
-            type="button"
-            onClick={handlePrintKot}
+          <Link
+            href={`/orders/${order.id}/kot`}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"
           >
             <ChefHat className="h-3.5 w-3.5 text-ink-secondary" /> Print KOT
-          </button>
+          </Link>
           <Link
             href={`/orders/${order.id}/receipt`}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.1] bg-white px-3 text-[13px] font-medium text-foreground hover:bg-subtle"

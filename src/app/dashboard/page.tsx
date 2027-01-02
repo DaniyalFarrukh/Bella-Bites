@@ -18,9 +18,9 @@ import { getSupabaseEnv } from "@/lib/supabase/config";
 import { fetchAllRows } from "@/lib/supabase/pagination";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import { INVENTORY_ENABLED } from "@/lib/features";
-import type { Ingredient, Order, Payment } from "@/types/database";
+import type { Ingredient, Order, Payment, StaffShift } from "@/types/database";
 
-type PeriodKey = "today" | "yesterday" | "7days";
+type PeriodKey = "shift" | "today" | "yesterday" | "7days";
 
 const TIME_ZONE = "Asia/Karachi";
 const LATE_MINUTES_THRESHOLD = 35;
@@ -74,12 +74,13 @@ function SalesTileLink({
 export default function DashboardPage() {
   const { isConfigured } = getSupabaseEnv();
 
-  const [period, setPeriod] = useState<PeriodKey>("today");
+  const [period, setPeriod] = useState<PeriodKey>("shift");
   const [loading, setLoading] = useState(isConfigured);
 
   const [orders, setOrders] = useState<Order[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
+  const [activeShift, setActiveShift] = useState<StaffShift | null>(null);
 
   // Per-tile error tracking so failed data shows "Not available", never 0
   const [ordersFailed, setOrdersFailed] = useState(false);
@@ -124,7 +125,14 @@ export default function DashboardPage() {
       const supabase = createClient();
       // Fetch 8 days of orders (covers full 7-day Asia/Karachi window + timezone buffer) without silent 300-row truncation
       const eightDaysAgoIso = new Date(Date.now() - 8 * 86400000).toISOString();
-      const [ordersOutcome, paymentsOutcome, ingredientsRes] = await Promise.all([
+      const [shiftRes, ordersOutcome, paymentsOutcome, ingredientsRes] = await Promise.all([
+        supabase
+          .from("staff_shifts")
+          .select("*")
+          .eq("status", "open")
+          .order("opened_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
         fetchAllRows<Order>((from, to) =>
           supabase
             .from("orders")
@@ -155,6 +163,10 @@ export default function DashboardPage() {
           .select("id, current_quantity, minimum_stock_level")
           .eq("is_active", true),
       ]);
+
+      if (!shiftRes.error) {
+        setActiveShift((shiftRes.data as StaffShift | null) || null);
+      }
 
       if (ordersOutcome.error) {
         setOrdersFailed(true);
@@ -190,14 +202,22 @@ export default function DashboardPage() {
   }, [loadDashboard]);
 
   useRealtimeRefresh(
-    ["orders", "payments", "ingredients"],
+    ["staff_shifts", "orders", "payments", "ingredients"],
     loadDashboard,
     { enabled: isConfigured }
   );
 
-  // Filter orders for selected period using Asia/Karachi dates
+  // Filter orders for selected period:
+  // "shift" strictly tracks from activeShift.opened_at until the client manually closes the shift (NEVER resets at 11:59 PM!)
   const last7Keys = new Set(last7Days.map((d) => d.key));
   const matchesPeriod = (iso: string) => {
+    if (period === "shift") {
+      if (activeShift?.opened_at) {
+        return new Date(iso).getTime() >= new Date(activeShift.opened_at).getTime();
+      }
+      // If no shift is open, fall back to showing 0 so a closed shift starts fresh at zero
+      return false;
+    }
     const key = toKarachiDateKey(iso);
     if (!key) return false;
     if (period === "today") return Boolean(todayKey) && key === todayKey;
@@ -255,10 +275,27 @@ export default function DashboardPage() {
     return { key, label, sales: Math.round(sales), isToday: key === todayKey };
   });
 
+  const shiftStartLabel = activeShift?.opened_at
+    ? new Date(activeShift.opened_at).toLocaleTimeString("en-PK", {
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : null;
+
   const periodLabel =
-    period === "today" ? "Today" : period === "yesterday" ? "Yesterday" : "Last 7 days";
+    period === "shift"
+      ? activeShift
+        ? `Current shift (since ${shiftStartLabel})`
+        : "No shift open — starts fresh at 0 when opened"
+      : period === "today"
+      ? "Today"
+      : period === "yesterday"
+      ? "Yesterday"
+      : "Last 7 days";
   const salesTileLabel =
-    period === "today"
+    period === "shift"
+      ? "Sales this shift"
+      : period === "today"
       ? "Sales today"
       : period === "yesterday"
       ? "Sales yesterday"
@@ -271,6 +308,7 @@ export default function DashboardPage() {
       actions={
         <div className="inline-flex rounded-lg bg-subtle p-1">
           {([
+            { key: "shift", label: "Current shift" },
             { key: "today", label: "Today" },
             { key: "yesterday", label: "Yesterday" },
             { key: "7days", label: "7 days" },
