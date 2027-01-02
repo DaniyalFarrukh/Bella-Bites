@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { Order, OrderItem, RestaurantSettings } from "@/types/database";
@@ -18,7 +18,9 @@ function formatVariantLabel(raw: string): string {
 
 function KotContent() {
   const params = useParams();
+  const searchParams = useSearchParams();
   const orderId = String(params.id);
+  const backHref = searchParams.get("from") === "kitchen" ? "/kitchen" : `/orders/${orderId}`;
 
   const [order, setOrder] = useState<Order | null>(null);
   const [items, setItems] = useState<OrderItem[]>([]);
@@ -138,7 +140,7 @@ function KotContent() {
 
       <div className="no-print mx-auto mb-4 flex max-w-[340px] flex-wrap items-center justify-between gap-2">
         <Link
-          href={`/orders/${order.id}`}
+          href={backHref}
           className="inline-flex h-10 items-center gap-1 rounded-xl border border-black/[0.08] bg-white px-3 text-xs font-semibold text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Back
@@ -180,6 +182,13 @@ function KotContent() {
         }`}
       >
         <div className="border-b border-dashed border-black pb-2 text-center">
+          <img
+            src="/bella-bite-logo.png"
+            alt="Bella Bite"
+            className={`mx-auto mb-1 object-contain grayscale contrast-125 ${
+              isCompact ? "h-8 w-8" : "h-10 w-10"
+            }`}
+          />
           <div className={`font-bold tracking-wider uppercase ${isCompact ? "text-xs" : "text-sm"}`}>
             {settings?.restaurant_name || "BELLA BITE"} — KOT
           </div>

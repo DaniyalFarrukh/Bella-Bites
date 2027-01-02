@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { ChefHat, CheckCircle2, ChevronDown, ChevronUp, Printer, RefreshCw, X } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { SetupBanner } from "@/components/SetupBanner";
@@ -10,7 +11,6 @@ import { getErrorMessage } from "@/lib/supabase/errors";
 import { getSupabaseEnv } from "@/lib/supabase/config";
 import { useRealtimeRefresh } from "@/lib/realtime/useRealtimeRefresh";
 import { INVENTORY_ENABLED } from "@/lib/features";
-import { printKitchenKotSlip } from "@/lib/offline/printKot";
 import type { Order, OrderItem } from "@/types/database";
 
 type KitchenOrder = Order & { order_items?: OrderItem[] };
@@ -64,40 +64,6 @@ export default function KitchenPage() {
   const [dismissedReadyIds, setDismissedReadyIds] = useState<string[]>([]);
   const [stationFilter, setStationFilter] = useState<"all" | "fast_food" | "chinese" | "drinks" | "desserts">("all");
   const [nowMs, setNowMs] = useState<number | null>(null);
-
-  const printKot = (order: KitchenOrder) => {
-    const itemsToPrint =
-      stationFilter === "all"
-        ? order.order_items || []
-        : (order.order_items || []).filter((i) => getItemStation(i) === stationFilter);
-    const tableLabel =
-      order.order_type === "dine_in" && order.restaurant_tables?.table_number
-        ? `Table ${order.restaurant_tables.table_number}`
-        : null;
-    const ok = printKitchenKotSlip({
-      orderNumber: order.order_number,
-      orderType: order.order_type,
-      tableLabel,
-      createdAt: order.created_at,
-      specialInstructions: order.special_instructions,
-      customerName: order.customer_name,
-      customerPhone: order.customer_phone,
-      deliveryAddress: order.delivery_address,
-      items: itemsToPrint.map((i) => ({
-        quantity: Number(i.quantity),
-        itemName: i.item_name_snapshot,
-        variantName: i.variant_name_snapshot ? formatVariantLabel(i.variant_name_snapshot) : null,
-        specialInstructions: i.special_instructions,
-        addons: (i.order_item_addons || []).map((a) => ({
-          quantity: Number(a.quantity),
-          addonName: a.addon_name_snapshot,
-        })),
-      })),
-    });
-    if (!ok) {
-      setError("Could not open print preview for this ticket.");
-    }
-  };
 
   const dismissReadyOrder = async (order: KitchenOrder) => {
     if (dismissedReadyIds.includes(order.id)) return;
@@ -546,15 +512,14 @@ export default function KitchenPage() {
                               </div>
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => printKot(order)}
-                                title="Print KOT"
+                              <Link
+                                href={`/orders/${order.id}/kot?from=kitchen`}
+                                title="Open thermal KOT slip"
                                 aria-label="Print KOT"
                                 className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-black/[0.1] bg-background text-ink-secondary hover:bg-subtle hover:text-foreground"
                               >
                                 <Printer className="h-3.5 w-3.5" strokeWidth={1.7} />
-                              </button>
+                              </Link>
                               <span
                                 className={`shrink-0 text-[15px] font-semibold tabular-nums ${
                                   isLate ? "text-rose-700" : "text-ink-secondary"
