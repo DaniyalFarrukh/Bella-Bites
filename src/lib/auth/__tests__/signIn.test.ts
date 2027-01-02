@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/auth/login/route";
-import { getStaffSignInDestination } from "@/lib/auth/permissions";
+import { canAccessRoute, getStaffSignInDestination } from "@/lib/auth/permissions";
 import { updateSession } from "@/lib/supabase/middleware";
 
 vi.mock("@supabase/ssr", () => ({ createServerClient: vi.fn() }));
@@ -137,5 +137,13 @@ describe("staff session redirects", () => {
     expect(destination.pathname).toBe("/login");
     expect(destination.searchParams.get("next")).toBe("/orders/new?type=delivery");
     expect(response.cookies.get(sessionCookie.name)?.maxAge).toBe(0);
+  });
+
+  it("allows kitchen staff to open thermal KOT slips without granting access to orders or receipts", () => {
+    expect(canAccessRoute("kitchen", "/orders/12345/kot")).toBe(true);
+    expect(canAccessRoute("kitchen", "/orders/12345/receipt")).toBe(false);
+    expect(canAccessRoute("kitchen", "/orders/12345")).toBe(false);
+    expect(canAccessRoute("kitchen", "/orders")).toBe(false);
+    expect(canAccessRoute("kitchen", "/orders/new")).toBe(false);
   });
 });

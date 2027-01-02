@@ -81,6 +81,13 @@ export function canAccessRoute(
   const allowed = ROLE_ALLOWED_PREFIXES[role] || [];
   if (allowed.includes("*")) return true;
 
+  // Special case: kitchen staff may open /orders/[id]/kot to print thermal kitchen slips
+  if (role === "kitchen") {
+    if (/^\/orders\/[^/]+\/kot\/?$/.test(pathname)) {
+      return true;
+    }
+  }
+
   // Special case: riders may view /orders/[id] for their own assigned orders, NOT /orders list or /orders/new
   if (role === "rider") {
     if (pathname === "/deliveries" || pathname.startsWith("/deliveries/")) {
